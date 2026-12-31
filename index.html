@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Hermitage</title>
+<meta name="claude:search" content="A 3D physics building game prototype with a pixel filter. Build traps freely as a character who can jump, carry, throw, push and punch, from beams, logs, stones, walls, platforms, stairs, pits, locks, gears, winches, ropes, springs, hinges, levers and pressure plates, run the machine, then lure a troll into it. Joints carry real loads and can break, and hits damage individual organs, bones and limbs. Like Besiege crossed with Dwarf Fortress combat.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b1815;--ink:#efe6d4;--soft:#b9ac97;--line:#4a4238;--panel:rgba(27,24,21,.93);--red:#d8232f;--bone:#e3d3ac}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 "Alegreya Sans",system-ui,sans-serif;overflow:hidden}
+h1,h2{font-family:"Grenze Gotisch",Georgia,serif;line-height:1.05;margin:0}
+button,input,select{font:inherit}
+:focus-visible{outline:3px solid var(--bone);outline-offset:1px}#c:focus-visible{outline:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.big.alt{background:#4a3a28;border:2px solid #7a6240}
+#way2{position:fixed;left:306px;right:290px;top:46px;text-align:center;color:var(--bone);font-weight:700;white-space:pre;text-shadow:0 0 6px #1b1815;pointer-events:none;z-index:3}
+#pack{position:fixed;inset:4vh 4vw;z-index:9;background:rgba(23,20,17,.97);border:2px solid #5b4a35;border-radius:12px;padding:12px;display:grid;grid-template:auto 1fr/minmax(200px,270px) 1fr minmax(230px,320px);gap:10px 14px}
+#pack header{grid-column:1/-1;display:flex;gap:12px;align-items:center}#pack header .seg{flex:1}#pack header .seg button{flex:0 1 auto;padding:4px 16px}#pk-kg{color:var(--soft)}
+#pk-l,#pk-r,#pk-mid{overflow:auto;min-height:0}#pk-l{display:flex;flex-direction:column;gap:5px}#pk-l button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;flex:none}#pk-l em{font-style:normal;opacity:.7;font-size:.88em;white-space:nowrap}
+#pk-mid{display:flex;flex-direction:column;gap:6px}#pk-c{width:100%;flex:1 1 220px;min-height:170px;background:radial-gradient(ellipse at 50% 60%,#3a3128,#17130f);border-radius:9px;touch-action:none;cursor:grab}#pk-say{min-height:1.4em;margin:0;text-align:center;color:var(--bone);font-weight:700}
+#pk-r button{width:100%;margin-top:6px}#pk-r .two button{width:auto}#pack .off{opacity:.45}#pack .go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700;min-height:44px}#pack h2{margin:8px 0 4px;font-size:18px}#pack p{margin:4px 0}.pk-n{color:var(--soft);font-size:.92em;line-height:1.3}
+.pk-bar{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:5px 0;line-height:1.25}.pk-bar i{grid-column:1/-1;grid-row:2;height:6px;background:#0e0c0a;border-radius:4px;overflow:hidden}.pk-bar u{display:block;height:100%;background:#b98a4a}.pk-bar b{color:var(--bone)}
+@media(max-width:900px){#pack{grid-template:auto auto 1fr/1fr 1fr;overflow:auto}#pk-mid{grid-column:1/-1;grid-row:2}#way2{left:256px;right:8px}}
+</style></head><body>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block;touch-action:none}
+aside{position:fixed;top:10px;background:var(--panel);border-radius:10px;padding:14px;overflow-y:auto;max-height:calc(100% - 20px)}
+#build{left:10px;width:286px}#rep{right:10px;width:270px;max-height:calc(100% - 90px)}
+h1{font-size:30px}h2{font-size:24px}
+button,select{min-height:36px;border:2px solid var(--line);background:#2b2621;color:var(--ink);border-radius:7px;cursor:pointer;padding:2px 6px}
+button[aria-pressed=true]{background:var(--bone);color:#1b1815;border-color:var(--bone);font-weight:700}
+#tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px}#tools button{font-size:15px;padding:2px;position:relative}#tools i{position:absolute;top:1px;left:4px;font-style:normal;font-size:11px;opacity:.55}
+#guide,#prev{width:100%;margin-top:8px}#guide{border-color:var(--bone)}#advice p{margin:8px 0;padding:8px 10px;background:#4a2320;border-radius:7px}
+body:not(.play) .ply{display:none}
+#gcard{position:fixed;left:306px;right:290px;bottom:62px;margin:auto;width:fit-content;max-width:min(520px,calc(100% - 610px));background:var(--bone);color:#1b1815;border-radius:10px;padding:12px 16px}#gcard p{margin:0 0 8px;font-size:17px;font-weight:500}#gcard div{display:flex;gap:8px}
+#stam{height:12px;background:#0f0d0b;border-radius:3px;overflow:hidden;margin:6px 0}#stam u{display:block;height:100%;background:#d9a92e}#you{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}#breset{width:100%}
+#youtxt,#capnote,#hint,#facts,#way{margin:8px 0;color:var(--soft)}
+.seg{display:flex;flex-wrap:wrap;gap:5px}.seg button{flex:1 1 auto}.seg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px}
+.row{display:grid;grid-template-columns:1fr auto;padding-top:6px}.row b{color:var(--bone)}
+input[type=range]{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:var(--red)}
+.chk{display:flex;gap:8px;align-items:center;min-height:28px}.chk input{width:19px;height:19px;accent-color:var(--red)}
+
+hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.dep{display:grid;grid-template-columns:40px 1fr 40px;text-align:center;align-items:center;margin-top:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}#pre{width:100%;margin-top:5px}
+.big{width:100%;min-height:48px;margin-top:10px;background:var(--red);border:0;color:#fff;font-size:19px;font-weight:700}
+#go{position:sticky;bottom:0;z-index:2}#call{background:var(--bone);color:#1b1815}
+body.play .edit{display:none}
+#story p{margin:7px 0}#story .end{font-size:19px;font-weight:700;color:var(--bone)}
+.lay{display:grid;grid-template-columns:6.2em 1fr 5.2em;gap:8px;align-items:center;padding:3px 0}
+.lay i,#bar{height:12px;background:#0f0d0b;border-radius:3px;overflow:hidden}.lay u,#bar u{display:block;height:100%;background:var(--red)}
+#me{flex-wrap:wrap;position:fixed;left:10px;bottom:10px;width:286px;background:var(--panel);border-radius:10px;padding:10px 12px;display:flex;gap:12px;align-items:center}#fig{width:86px;height:165px;flex:none}#fig path{stroke:#1a1511;stroke-width:1.4}#fig .crack{fill:none!important;stroke:#fff;stroke-width:1.8}#me>div{flex:1;min-width:0}#me p{margin:3px 0 8px;line-height:1.3}#me span{opacity:.75}.mb{height:9px;background:#0f0d0b;border-radius:3px;overflow:hidden;margin:3px 0 8px}.mb u{display:block;height:100%;background:#d8232f}.pain u{background:#d9a92e}#worn{flex:0 0 100%!important;display:grid;grid-template-columns:repeat(6,1fr);gap:3px}#worn button{min-height:42px;padding:2px 1px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;line-height:1.1;overflow:hidden;opacity:.6;font-size:13px}#worn .full{opacity:1}#worn i{font-style:normal;opacity:.65;font-size:12px}#worn u{height:3px;background:var(--bone);margin-top:auto;align-self:flex-start}#worn .leather{border-color:#a8703c}#worn .chain{border-color:#8b949b}#worn .plate{border-color:#dfe7ee}#worn .shd{border-color:#4f7fb5}
+#dir{position:fixed;width:150px;height:150px;margin:-75px;pointer-events:none;z-index:2}#dir .no,#dir .side circle,#dir .mid path{display:none}#d-a{fill:#ffe9b0;stroke:#1b1815;stroke-width:1.5}#d-b{fill:none;stroke:#7fb4ef;stroke-width:5;stroke-linecap:round}#d-r{fill:#d8232f;opacity:.55}#d-r.mid{fill:none;stroke:#d8232f;stroke-width:4}#d-r.hot{opacity:1}
+body:not(.play) #dir,body:not(.play) #me,body:not(.play) #inv,body:not(.play) #hurt,body:not(.play) #dark,body:not(.fp) #cross{display:none}body.play #build{max-height:calc(100% - 275px)}
+#inv{position:fixed;left:306px;right:10px;bottom:var(--kh,66px);margin:auto;width:fit-content;display:flex;gap:5px}#inv button{width:74px;height:58px;padding:3px 5px;position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;line-height:1.1;opacity:.72;text-align:left;overflow:hidden}#inv .full{opacity:1}#inv i{position:absolute;top:3px;left:5px;opacity:.6;font-style:normal}#inv em{font-style:normal;opacity:.7}
+aside,#me,#inv,#keys,#tip{z-index:3}#hurt,#dark{z-index:1;position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .15s}#hurt{background:radial-gradient(ellipse at center,transparent 45%,#8d0a12)}#dark{background:#050303;transition:opacity .8s}#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffe9b0;outline:1px solid #0008;pointer-events:none}body.fp canvas{cursor:none}body.fp.free canvas{cursor:default}body.free #cross{opacity:.25}summary{cursor:pointer;margin:8px 0}
+#keys{position:fixed;left:306px;right:10px;bottom:10px;margin:auto;width:fit-content;background:var(--panel);border-radius:10px;padding:8px 14px;text-align:center;pointer-events:none;font-size:15px;line-height:1.25}#keys b{color:var(--bone)}
+#mq{position:fixed;border:2px solid var(--bone);background:rgba(227,211,172,.15);pointer-events:none}
+#tip{position:fixed;left:306px;right:290px;top:16px;text-align:center;font-size:21px;font-weight:700;text-shadow:0 2px 0 #1b1815,0 0 8px #1b1815;pointer-events:none}
+@media(max-width:900px){#rep{width:220px;top:auto;bottom:80px;max-height:35%}#build{width:240px}#gcard{left:256px;right:8px;max-width:none}#keys,#tip{left:256px;right:8px}}
+</style>
+<canvas id="c" tabindex="0" aria-label="3D view of a forest clearing where you build machines"></canvas>
+<aside id="build"><h1>Hermitage</h1>
+<div class="edit"><button id="guide">Guided build</button><div id="tools"></div><hr>
+<div class="seg" id="views"></div><p id="way"></p><div class="dep" id="dep"><button id="dm" aria-label="Move the drawing plane back">−</button><span id="depth"></span><button id="dp" aria-label="Move the drawing plane forward">+</button></div>
+<label class="chk" for="mir"><input type="checkbox" id="mir">Mirror to the other side</label><label class="chk" for="shl"><input type="checkbox" id="shl">Show loads in colour</label><label class="chk" for="str"><input type="checkbox" id="str" checked>Stretch beams that hold it</label><label class="chk" for="auto"><input type="checkbox" id="auto" checked>Nail touching parts</label>
+<div class="two"><button id="undo">Undo</button><button id="redo">Redo</button></div><select id="pre" aria-label="Machines"></select><button id="prev">Show movement</button></div>
+<button id="go" class="big">Run the machine</button><button id="wild" class="big alt">Explore the valley</button><button id="b-pack" class="big alt" hidden>Pack and crafting (Tab)</button><button id="call" class="big" hidden>Call the troll</button>
+<div class="edit"><button id="newv" style="width:100%;margin-top:6px">New valley</button></div><label class="chk ply" for="dngr"><input type="checkbox" id="dngr" checked>Wolves and boars are dangerous</label><div class="ply two" id="spawn"><button id="sp-foe">Spawn a fighter</button><button id="sp-dummy">Spawn a dummy</button></div>
+<div class="ply"><label class="row" for="sp-gear"><span>Their armour</span><select id="sp-gear"><option value="random">Random</option><option value="none">None</option><option value="leather">Leather</option><option value="chain">Chain</option><option value="plate">Plate</option></select></label><label class="row" for="b-skl"><span>Their skill</span><b id="bv-skl"></b><input type="range" id="b-skl" min="0.2" max="1.8" step="0.1" value="1"></label></div>
+<div class="ply"><label class="row" for="b-will"><span>Their determination</span><b id="bv-will"></b><input type="range" id="b-will" min="200" max="5000" step="50" value="1000"></label></div>
+<div class="ply" id="you"><h2>You</h2><label class="chk" for="fpv"><input type="checkbox" id="fpv">First person (B)</label><div id="stam" role="img" aria-label="Energy"><u></u></div><p id="youtxt"></p>
+<details><summary>Test my attributes</summary><label class="row" for="b-str"><span>Strength</span><b id="bv-str"></b><input type="range" id="b-str" min="300" max="5000" step="50"></label>
+<label class="row" for="b-end"><span>Endurance</span><b id="bv-end"></b><input type="range" id="b-end" min="300" max="5000" step="50"></label>
+<label class="row" for="b-wil"><span>Determination</span><b id="bv-wil"></b><input type="range" id="b-wil" min="300" max="5000" step="50" value="1000"></label>
+<p id="capnote"></p><button id="breset">Back to an ordinary person</button></details></div>
+<label class="chk ply" for="slo"><input type="checkbox" id="slo">Slow motion after a heavy hit</label><label class="chk ply" for="keepw"><input type="checkbox" id="keepw">Keep every wound and dent (off: the oldest fade)</label><p id="fps" class="ply" style="margin:0 0 6px;color:var(--soft)"></p>
+<label class="chk" for="snd"><input type="checkbox" id="snd" checked>Sound</label><label class="row" for="b-vol"><span>Volume</span><b></b><input type="range" id="b-vol" min="0" max="1.2" step="0.05" value="0.7"></label>
+<label class="chk" for="persp"><input type="checkbox" id="persp" checked>Real perspective while building (off: isometric)</label>
+<label class="row" for="px"><span>Pixel size</span><b id="pxv">2</b><input type="range" id="px" min="1" max="6" step="1" value="2"></label></aside>
+<aside id="rep"><div class="edit"><h2 id="what"></h2><p id="hint"></p><div id="opts"></div><p id="facts"></p><div id="advice" aria-live="polite"></div><hr></div>
+<h2 class="ply">What happens</h2><div id="blood"></div><div id="bar" hidden><u></u></div><div id="story" aria-live="polite"></div><div id="layers"></div></aside>
+<div id="me" class="ply"><svg id="fig" viewBox="0 0 100 192" role="img" aria-label="Your body, seen from behind"></svg><div><b>Your body</b><p id="mt"></p><span>Blood</span><div class="mb" id="mb"><u></u></div><span>Pain</span><div class="mb pain" id="mp"><u></u></div></div><div id="worn" aria-label="What you wear"></div></div>
+<svg id="dir" viewBox="-60 -60 120 120" aria-hidden="true"><g id="d-r"><path d="M40-17A43 43 0 0 1 40 17L52 0Z"/><circle r="13"/></g><g id="d-b"><path d="M27-22A35 35 0 0 1 27 22"/><circle r="20"/></g><g id="d-a"><path d="M20-11L37 0L20 11L25 0Z"/><circle r="5"/></g></svg>
+<div id="inv" class="ply" aria-label="Inventory"></div><div id="hurt" class="ply"></div><div id="dark" class="ply"></div><div id="cross" class="ply"></div>
+<div id="gcard" hidden><p id="gtext" aria-live="polite"></p><div><button id="gdo">Do it for me</button><button id="gend">Stop the guide</button></div></div>
+<div id="mq" hidden></div><div id="tip">Loading the forest…</div><div id="keys"></div><div id="way2" class="ply"></div><section id="pack" hidden aria-label="Pack and bench"><header><div class="seg"><button id="pk-a" aria-pressed="true">Pack and shaping</button><button id="pk-b" aria-pressed="false">Make a tool</button></div><span id="pk-kg"></span><button id="pk-shut">Close (Tab)</button></header><div id="pk-l"></div><div id="pk-mid"><canvas id="pk-c" aria-label="What you are working on"></canvas><p id="pk-say" aria-live="polite"></p><div id="pk-m"></div></div><div id="pk-r"></div></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>let mode='build'</script>
+<script src="rules.js"></script><script src="body.js"></script><script src="physics.js"></script><script src="world.js"></script><script src="land.js"></script><script src="sound.js"></script><script src="flesh.js"></script><script src="people.js"></script><script src="beasts.js"></script><script src="craft.js"></script><script src="gear.js"></script><script src="machine.js"></script><script src="game.js"></script>
+</body></html>
