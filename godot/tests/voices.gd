@@ -46,7 +46,7 @@ func _initialize() -> void:
 	g.set_physics_process(false)
 	g.mach.from_text('{"parts":[],"links":[]}')
 	g.play()
-	for q in [["man_grunt", 7], ["man_heave", 6], ["man_letgo", 3], ["man_hurt", 4], ["man_hurtbad", 7], ["man_scream", 4], ["man_limb", 4], ["man_fire", 4], ["man_dying", 4], ["man_gurgle", 10], ["man_whimper", 11], ["hack", 11], ["tear", 4]]:
+	for q in [["man_grunt", 7], ["man_heave", 6], ["man_letgo", 3], ["man_hurt", 4], ["man_hurtbad", 7], ["man_scream", 4], ["man_limb", 4], ["man_fire", 4], ["man_dying", 4], ["man_gurgle", 10], ["man_whimper", 11], ["hack", 11], ["tear", 4], ["splash", 3]]:
 		if spy._bank.get(q[0], []).size() != q[1]:
 			check(false, "%d of %d %s are there" % [spy._bank.get(q[0], []).size(), q[1], q[0]])
 	# lifting
@@ -81,6 +81,15 @@ func _initialize() -> void:
 				if not k.begins_with("man_"):
 					ok = ok and spy.loud[k] <= main * (.55 if k == "gush" else 1.05)
 			check(ok, "%s, %s, %d J: %s" % ["cut" if edged else "stab", q[0], q[1], t])
+	# crushed and burst: the splash is the loudest
+	for q in [["thigh_R", 9000.0], ["head", 9000.0], ["chest", 60000.0]]:
+		var o = man()
+		spy.loud.clear()
+		blow(o, q[0], q[1], false, true)
+		var t := ""
+		for k in spy.loud:
+			t += "%s %.2f  " % [k, spy.loud[k]]
+		check(o.P[q[0]].smashed > 0 and spy.loud.get("splash", 0.0) >= spy.loud.values().max(), "burst, %s: %s" % [q[0], t])
 	# wounds
 	var f = man()
 	blow(f, "forearm_L", 12.0)
@@ -151,13 +160,16 @@ func man():
 	return f
 
 
-func blow(f, part: String, joules: float, edged := true) -> void:
+func blow(f, part: String, joules: float, edged := true, blunt := false) -> void:
 	var p = f.P[part]
 	var w: Dictionary = R.WEAPONS.axe.w.duplicate()
+	if blunt:
+		w = R.WEAPONS.mace.w.duplicate()
+		w.merge({k = "stone", mat = "Stone"})
 	w.M = f.C.M
 	w.tough = f.tough
 	var n: Vector3 = -p.tf.basis.x
 	var pt: Vector3 = p.tf.origin - n * p.h.x
 	var h = f.strike_at(p, pt, w, 2.5, sqrt(2.0 * joules / 2.5), 0.0)
 	h.edged = edged
-	f.land(p, null, w, pt, n, 2.5, sqrt(2.0 * joules / 2.5), h, {sharp = true, melee = true})
+	f.land(p, null, w, pt, n, 2.5, sqrt(2.0 * joules / 2.5), h, {sharp = not blunt, melee = not blunt})

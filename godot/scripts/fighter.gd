@@ -1253,12 +1253,14 @@ func describe(p: Part, h: Dictionary, by: Dictionary, sharp: bool) -> void:
 		say("%s %s falls apart." % ["Your" if me else "The", h.fell.name])
 
 
-func _hit_sound(p: Part, pt: Vector3, h: Dictionary) -> void:
+func _hit_sound(p: Part, pt: Vector3, h: Dictionary, bursts := false) -> void:
 	var troll := kind == "troll"
-	var v := minf(1.3, .5 + h.raw / 480.0)
+	var v := minf(1.3, .5 + h.raw / 480.0) * (.45 if bursts else 1.0) # burst() has its own sound
 	var r := .7 if troll else 1.0
 	var brk := false
 	var crk := false
+	if not bursts and h.out.any(func(o): return o.state == "crushed"):
+		_splash(pt, .9)
 	for o in h.out:
 		if o.q.bone:
 			brk = brk or o.state == "broken"
@@ -1281,7 +1283,7 @@ func _hit_sound(p: Part, pt: Vector3, h: Dictionary) -> void:
 		g.sfx.play("smackdeep" if h.E0 > (3000.0 if troll else 170.0) else "smack", v, pt, r)
 	if brk:
 		# under a blade or a point it only adds to the recording
-		g.sfx.play("bonebig" if h.E0 > (3200.0 if troll else 230.0) else "bone", minf(1.35, .8 + h.E0 / 500.0) * (.35 if h.pierced else 1.0), pt, r)
+		g.sfx.play("bonebig" if h.E0 > (3200.0 if troll else 230.0) else "bone", minf(1.35, .8 + h.E0 / 500.0) * (.35 if h.pierced or bursts else 1.0), pt, r)
 	elif crk:
 		g.sfx.play("bone", .25 if h.pierced else .5, pt, r * 1.2)
 	if h.severed:
@@ -1298,11 +1300,12 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	var by_hand: bool = o.get("by_hand", false)
 	var melee: bool = o.get("melee", false)
 	var man := kind == "man"
-	_hit_sound(p, pt, h)
+	var burst_at: float = R.BURST[kind].get(p.n, R.BURST[kind].limb)
+	var bursts: bool = not sharp and h.E0 > burst_at and p.smashed < 8
+	_hit_sound(p, pt, h, bursts)
 	if h.has("fell"):
 		strip(h.fell.slot)
-	var burst_at: float = R.BURST[kind].get(p.n, R.BURST[kind].limb)
-	if not sharp and h.E0 > burst_at and p.smashed < 8:
+	if bursts:
 		p.cool = sim.time + .7
 		burst(p, n, Ma.name_of(by))
 		return true
@@ -1506,16 +1509,22 @@ func _injure(p: Part, h: Dictionary, state: Dictionary, broken: bool) -> bool:
 
 
 ## the last flesh rips, a moment after the blow
-func _tear(at: Vector3, r: float) -> void:
+func _tear(at: Vector3, r: float, loud := 1.5) -> void:
 	var sfx = g.sfx
 	var v := r * randf_range(.9, 1.1)
-	g.get_tree().create_timer(.07).timeout.connect(func(): sfx.play("tear", 1.5, at, v))
+	g.get_tree().create_timer(.07).timeout.connect(func(): sfx.play("tear", loud, at, v))
+
+
+## flesh and what is in it, squashed flat
+func _splash(at: Vector3, v: float) -> void:
+	g.sfx.play("splash", v, at, (1.0 if kind == "man" else .76) * randf_range(.92, 1.08))
 
 
 ## far too much for flesh and bone: the part bursts
 func burst(p: Part, n: Vector3, what: String) -> void:
 	var man := kind == "man"
-	_tear(p.tf.origin, .92 if man else .6)
+	_splash(p.tf.origin, 1.35 if p.limb else 1.8)
+	_tear(p.tf.origin, .92 if man else .6, .7)
 	g.fx.spray(p.b.p, 90, 3.6 if man else 5.5, n)
 	g.fx.pool(p.b.p, .5 if man else 1.2)
 	p.smashed = 9

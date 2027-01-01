@@ -1,8 +1,8 @@
 """Cuts the recordings in Sounds/ (ElevenLabs, chosen by the owner) into single cries and blows for godot/sounds.
 Blender's own Python reads the mp3s, nothing else is needed:
-blender -b --factory-startup -P godot/tools/cut_voices.py
+blender -b --factory-startup -P godot/tools/cut_voices.py [-- splash]
 To change a cut, change its seconds below. To add a version, add a file and a line."""
-import os, wave
+import os, sys, wave
 import aud, numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +26,20 @@ CUTS = {
     # a blade that goes through flesh and bone, and flesh that rips
     'hack': (.26, .15, [('Chop1', a, a + .62) for a in (.36, 1.3, 2.32, 3.36, 4.46)] + [('Chop2', a, a + .6) for a in (.02, .88, 1.7, 2.52, 3.36, 4.28)]),
     'tear': (.3, .06, [('Tear%d' % i, 0, 9) for i in (1, 2, 3, 4)]),
+    # a body bursts or is crushed. They start right at the splash, so that it falls together with the blow
+    'splash': (.34, .2, [('Splash1', .1, 9), ('Splash2', .19, 9), ('Splash3', .13, 9)]),
 }
+DEEP = {'splash': .74} # played this much slower and deeper, with more belly and less hiss
+ONLY = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [] # names after -- : only these are cut
+
+
+def deepen(a, by):
+    n = int(len(a) / by)
+    a = np.interp(np.arange(n) * by, np.arange(len(a)), a)
+    F = np.fft.rfft(a)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    F *= (1 + 1.2 * np.exp(-((np.maximum(f, 1) - 190) / 170) ** 2)) / np.sqrt(1 + (f / 1900) ** 2)
+    return np.fft.irfft(F, n)
 
 
 def load(name):
@@ -52,12 +65,16 @@ def rms(a, w):
 
 
 for k, (loud, fade, cuts) in CUTS.items():
+    if ONLY and k not in ONLY:
+        continue
     for f in os.listdir(OUT):
         if f.startswith(k + '_') and f[len(k) + 1:].split('.')[0].isdigit():
             os.remove(os.path.join(OUT, f))
     out = []
     for i, (name, t0, t1) in enumerate(cuts):
         a = load(name)[int(t0 * SR):int(t1 * SR)]
+        if k in DEEP:
+            a = deepen(a, DEEP[k])
         w = SR // 100
         e = rms(a, w)
         on = np.nonzero(e > e.max() * (.004 if k == 'hack' else .03))[0] # a chop has a wet, quiet tail
@@ -65,7 +82,7 @@ for k, (loud, fade, cuts) in CUTS.items():
         a *= loud / rms(a, SR // 20).max()
         hard = (abs(a) > .7).mean() * 100
         a = np.where(abs(a) > .7, np.sign(a) * (.7 + .25 * np.tanh((abs(a) - .7) / .25)), a)
-        n = SR // (500 if k in ('hack', 'tear') else 125)
+        n = SR // (500 if k in ('hack', 'tear', 'splash') else 125)
         a[:n] *= np.linspace(0, 1, n)
         n = min(len(a) // 2, int(fade * SR))
         a[-n:] *= np.linspace(1, 0, n) ** 1.5

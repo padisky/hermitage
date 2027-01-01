@@ -290,3 +290,13 @@ CHANGED
 - Breaking bones are quieter when a blade or a point breaks them
 REMOVED
 - The old cutting sounds on people and on the troll
+
+==============================================================================
+#25 - 1 January 2027 - Splashes
+==============================================================================
+NEW
+- Three recorded splashes, made deeper, for heads, limbs and bodies that burst
+  or are crushed to pulp. The troll's are deeper still
+- Crushed organs make a quieter splash
+CHANGED
+- The thud and the crack step back when a body part bursts
