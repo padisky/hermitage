@@ -9,6 +9,7 @@ const Mo := preload("res://scripts/models.gd")
 const Ma := preload("res://scripts/machine.gd")
 const Wi := preload("res://scripts/wield.gd")
 const Troll := preload("res://scripts/troll.gd")
+const Bones := preload("res://scripts/bones.gd")
 
 
 class Part:
@@ -108,6 +109,8 @@ var C := MAN
 var P := {}
 var root := S.Root.new()
 var title := "The man"
+var bony := false ## a skeleton: see bones.gd
+var snap := 0.0 ## it bites: so many seconds are left of it
 var tough := .035
 # where and how it stands
 var yaw := 0.0
@@ -257,6 +260,11 @@ func _init(game, k: String, mine := false) -> void:
 	kind = k
 	me = mine
 	C = TROLL if k == "troll" else MAN
+	if k == "bones":
+		kind = "man"
+		bony = true
+		title = "The skeleton"
+		C = Bones.body()
 	blood = C.blood
 	tough = C.tough
 	hip_y = C.hip
@@ -357,7 +365,7 @@ func turn_to(to: float, rate: float, most: float, dt: float) -> void:
 
 ## who he stands with
 func side() -> String:
-	return "me" if me else brain.get("clan", "men" if kind == "man" else "troll")
+	return "me" if me else brain.get("clan", "dead" if bony else "men" if kind == "man" else "troll")
 
 
 ## he wears it over everything else
@@ -642,6 +650,9 @@ func sever(n: String, v: Vector3) -> void:
 	for q in l:
 		q.loose = true
 		_as_thing(q)
+	if bony: # a joint without flesh simply lets go
+		p.b.w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 9.0
+		return
 	_torn(p, true)
 	p.b.w.z = -5.0
 	g.fx.spray(p.b.p, 18, 2.6, v * .3)
@@ -749,7 +760,7 @@ func _rip(p: Part, n: Vector3) -> void:
 func _gib(what: String, at: Vector3, n: Vector3, kg: float, size := 1.0) -> void:
 	size = snappedf(size * (1.0 if kind == "man" else 2.6), .1)
 	var t: float = {brain = 7.0, heart = 7.0, jaw = 5.0, skull = 12.0, guts = 10.0, ribs = 14.0}.get(what, 8.0) * size
-	var b: S.Body = g.make_loose({k = "gore", what = what, size = size, t = t, kg = kg * pow(size, 3), name = {skull = "piece of a skull", meat = "lump of flesh"}.get(what, what)}, at + Vector3(randf() - .5, randf() - .3, randf() - .5) * .16 * size, Quaternion.from_euler(Vector3(randf(), randf(), randf()) * TAU))
+	var b: S.Body = g.make_loose({k = "gore", what = what, size = size, t = t, kg = kg * pow(size, 3), name = {skull = "piece of a skull", shell = "piece of a skull", meat = "lump of flesh"}.get(what, what)}, at + Vector3(randf() - .5, randf() - .3, randf() - .5) * .16 * size, Quaternion.from_euler(Vector3(randf(), randf(), randf()) * TAU))
 	b.v = n * randf_range(1.0, 4.5) + Vector3(randf() - .5, randf_range(.3, 1.1), randf() - .5) * 3.4
 	b.w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 16.0
 	b.damp = 3.0
@@ -796,7 +807,7 @@ func rise() -> void:
 # ---------------------------------------------------------------- pain, blood, will
 
 func own() -> String:
-	return "your" if me else "his" if kind == "man" else "its"
+	return "your" if me else "his" if kind == "man" and not bony else "its"
 
 
 func it() -> String:
@@ -808,12 +819,14 @@ func say(t: String) -> void:
 
 
 func _hurts(x: float) -> void:
+	if bony:
+		return
 	pain += x
 	sore += x * .42
 
 
 func pass_out(text: String, sec: float) -> void:
-	if dead or crip:
+	if dead or crip or bony:
 		return
 	if out <= 0.0:
 		if cry_l < 3.0 or cry_t < sim.time:
@@ -840,6 +853,8 @@ func vitals(dt: float) -> void:
 	soaked = 1.0 if sim.hills and y < -.3 and duck > .5 else maxf(0.0, soaked - dt * .03)
 	if dead:
 		return
+	if bony:
+		return Bones.live(self, dt)
 	if kind == "man":
 		_moan(dt)
 	pain += (sore - pain) * dt * .045
@@ -958,6 +973,8 @@ func wake() -> void:
 
 ## what: a cry of its own instead of the usual one for this level, see CRY
 func cry(lvl: int, what := "") -> void:
+	if bony:
+		return Bones.cry(self, lvl)
 	if kind == "man":
 		return _cry_man(lvl, what)
 	if mute or P.head.gone or P.head.loose or (out > 0.0 and lvl < 4) or (cry_t > sim.time and lvl <= cry_l):
@@ -1235,7 +1252,7 @@ func strike_at(p: Part, pt: Vector3, w0: Dictionary, m: float, v: float, z: floa
 				old = h
 		if not old.is_empty():
 			w.pre = old.d * .85
-	var h := R.strike(p.n, w, m, v, z, behind)
+	var h := Bones.strike(self, p, w, m, v) if bony else R.strike(p.n, w, m, v, z, behind)
 	h.raw = .5 * m * v * v * C.M / (m + C.M)
 	h.gap = a.gap
 	h.old = not old.is_empty()
@@ -1340,6 +1357,8 @@ func _hit_sound(p: Part, pt: Vector3, h: Dictionary, bursts := false) -> void:
 ## a wound does what it does: bleeding, pain, broken limbs, death. Returns true when the thing that hit is done
 func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float, v: float, h: Dictionary, o := {}) -> bool:
 	wake()
+	if bony:
+		return Bones.land(self, p, a, by, pt, n, m, v, h, o)
 	var sharp: bool = o.get("sharp", false)
 	var full: bool = o.get("full", false)
 	var by_hand: bool = o.get("by_hand", false)
@@ -2436,6 +2455,8 @@ func _lie(dt: float) -> void:
 
 
 func fall_hurt(v: float) -> void:
+	if bony:
+		return Bones.fall_hurt(self, v)
 	v /= maxf(1.0, pow(str, .2))
 	var man := kind == "man"
 	if man and v > 12.8:
@@ -2703,6 +2724,8 @@ func pose(dt: float) -> void:
 		want += Vector3(guard.x * .08, .12, -guard.y * .06)
 	elif kick > 0.0:
 		want.z -= .3 * _kick_up()
+	elif snap > 0.0:
+		want.z += .62 * Bones.lunge(self)
 	var stiff := 25.0 if not sw.is_empty() and sw.go else 16.0 if not sw.is_empty() and act.t < act.W.wind else 12.0
 	if kind == "troll":
 		stiff *= .6
@@ -3018,10 +3041,10 @@ func _pose_crawl(dt: float) -> void:
 	var yb := Basis(Vector3.UP, yaw)
 	phase = fposmod(phase + root.v.length() * dt * 1.1 / sz, 1.0)
 	var a := sin(phase * TAU)
-	var hp := Vector3(root.p.x, y + (.16 if kind == "man" else .5), root.p.z)
+	var hp := Vector3(root.p.x, y + (.11 if bony else .16 if kind == "man" else .5), root.p.z)
 	hip_y = .5 * C.hip
 	var hb := yb * Basis(Vector3.RIGHT, a * .1) * Basis(Vector3.BACK, -1.5)
-	var sb := yb * Basis(Vector3.RIGHT, -a * .12) * Basis(Vector3.BACK, -1.28 - ts.z * .3)
+	var sb := yb * Basis(Vector3.RIGHT, -a * .12) * Basis(Vector3.BACK, -1.28 - ts.z * .3 + (.3 * absf(Bones.lunge(self)) if bony else 0.0))
 	_put("belly", hp, hb)
 	var spn: Vector3 = hp + hb * C.spine
 	_put("chest", spn, sb)
@@ -3138,6 +3161,8 @@ func _shape(p: Part, mesh: Mesh, m: Material, at := Vector3.ZERO) -> void:
 
 
 func _build() -> void:
+	if bony:
+		return _build_bones()
 	var troll := kind == "troll"
 	var pick := func(a: Array): return a[randi() % a.size()]
 	var skin := Mo.troll_skin() if troll else null
@@ -3218,11 +3243,38 @@ func _build() -> void:
 	for n in P:
 		for m in P[n].node.find_children("*", "MeshInstance3D", true, false):
 			m.layers = 2
-	_insides()
+	if not bony:
+		_insides()
+
+
+func _build_bones() -> void:
+	var skin := Mo.bones_skin()
+	for n in P:
+		var p: Part = P[n]
+		p.node = Node3D.new()
+		g.world.add_child(p.node)
+		_shape(p, Mo.bones(n), skin)
+		if n in ["chest", "belly"]:
+			Mo.add(p.node, Mo.bones(n + "_rag"), Mo.both(skin))
+		elif n == "head":
+			var j := Node3D.new()
+			j.position = Bones.JAW
+			p.node.add_child(j)
+			Mo.add(j, Mo.bones("jaw"), skin)
+			p.set_meta("jaw", j)
+		elif R.base(n) == "shin":
+			p.foot = Node3D.new()
+			p.foot.position = Vector3(0, -.203, 0)
+			p.node.add_child(p.foot)
+			Mo.add(p.foot, Mo.bones("foot" + n.right(2)), skin)
+		for m in p.node.find_children("*", "MeshInstance3D", true, false):
+			m.layers = 2
 
 
 ## the face lives: it blinks, looks at you, snarls in a blow, screams, and goes slack in the end
 func _mimic(dt: float) -> void:
+	if bony and not P.head.gone:
+		return Bones.jaw(self, dt)
 	if not _face or P.head.gone:
 		return
 	_wink -= dt
@@ -3309,6 +3361,8 @@ func _insides() -> void:
 ## skin, cloth and armour turn to glass, or back
 func glass(on_: bool, dt: float) -> void:
 	var was := _seen
+	if bony: # there is nothing to look through
+		return
 	_seen = move_toward(_seen, 1.0 if on_ else 0.0, dt * 6.0)
 	if _seen == 0.0 and was == 0.0:
 		return

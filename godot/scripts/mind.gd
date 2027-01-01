@@ -7,7 +7,7 @@ const S := preload("res://scripts/solver.gd")
 const Brain := preload("res://scripts/brain.gd")
 const Camp := preload("res://scripts/camp.gd")
 ## how much he can take before he has had enough
-const NERVE := {vagrant = .5, raider = .8, soldier = 1.15, knight = 1.6, king = 99.0, troll = 1.9}
+const NERVE := {bones = 99.0, vagrant = .5, raider = .8, soldier = 1.15, knight = 1.6, king = 99.0, troll = 1.9}
 
 
 static func alive(f: F) -> bool:
@@ -18,24 +18,24 @@ static func enemy(a: F, b: F) -> bool:
 	return a != b and a.side() != b.side()
 
 
-## whom somebody fights who was called and lives nowhere. The troll takes whoever is nearest. Men come for you, until the troll is too close or hits them
+## whom somebody fights who was called and lives nowhere. The troll and the dead take whoever is nearest. Men come for you, until one of those is too close or hits them
 static func _target(f: F, g) -> F:
 	var b := f.brain
 	var was: F = b.get("prey")
 	var best: F = g.me
-	if f.kind == "troll":
+	if f.kind == "troll" or f.bony:
 		var l := 1e9
 		for t: F in [g.me] + g.foes:
-			if t.kind == "man" and alive(t):
+			if enemy(f, t) and alive(t):
 				var d := t.pos().distance_to(f.pos()) * (.7 if t == was else 1.0)
 				if d < l:
 					l = d
 					best = t
-	elif was and was.kind == "troll" and alive(was):
+	elif was and not was.me and enemy(f, was) and alive(was):
 		best = was
 	else:
 		for t: F in g.foes:
-			if t.kind == "troll" and alive(t) and t.pos().distance_to(f.pos()) < minf(7.0, g.me.pos().distance_to(f.pos())):
+			if enemy(f, t) and alive(t) and t.pos().distance_to(f.pos()) < minf(7.0, g.me.pos().distance_to(f.pos())):
 				best = t
 	b.prey = best
 	return best

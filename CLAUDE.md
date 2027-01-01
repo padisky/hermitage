@@ -42,6 +42,7 @@ Works:
 - Blows by weight: the troll's arms (62 kg) and club (115 kg) are real things its muscles push (`MIGHT`, `TWIST` in troll.gd). Their speed and weight where they touch decide wounds and flight; men's blows, kicks (Q) and shoves (C) pass on their push by the same rule (`passes()` in wield.gd, `carry()` and `stands()` in fighter.gd). A clean club hit throws a man 4 to 10 m. Bare arms break, a sword is knocked away, a shield saves your life but not your footing. Flying bodies are hurt by trees, walls and people
 - The troll's arm stays in front of its body: `bounds()` and `_room()` in troll.gd limit shoulder and wrist, and the whole trunk turns with a sweep (`torso()`). `weight.gd -- arm` checks it
 - Whoever lies, crawls or is just getting up gets the slam, not a sweep: the troll goes down on its knees for it (`bend()`, `DEEP`) and its aim follows him a little (`_goal()`). `weight.gd -- down` checks it. A standing man can still step aside
+- Skeleton (key 4 or "Call a skeleton"): the owner's own model (SkeletonTexture.fbx), taken apart by `tools/cut_skeleton.py`. Only bone: no blood, pain, fear or burning. Damage adds up in each bone (`NEED` in bones.gd) until it comes off or flies to pieces; points and knives do little, a mace a lot. Three broken rib hits cost both arms, a broken hip both legs. It crawls to you, and bites without arms or legs. Only a lost or smashed skull ends it. Any weapon, sometimes a shield. It fights men and the troll too. Its sounds are placeholders made by `tools/make_bone_sounds.py`. `tests/bones.gd` checks it
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
@@ -56,10 +57,13 @@ Known problems:
 - Heavy wheels top out near 80 rad/s, however fast you crank (rounding in the solver slows them)
 - Many swings at the neck still hit the skull and kill there. A swing seldom takes a head off below strength 2
 - The troll against automatic players, 40 s: one who ducks sweeps and steps out of slams survives 4 of 5, but does not beat it; one who just stands and hits dies 5 of 5, often from one blow to the head. The owner has not yet said whether that is right
+- The skeleton wears no armour, its jaw and rags are stiff pieces, and it lives nowhere in the valley yet: you have to call it. Broken bones always come off at the joint, or shatter
 - Walking and winding up are still animated, only what strikes and what is struck is physical. The troll's grab and a man's own recoil are not worked out by weight yet
 - Godot crashes when a test that loads the game quits, after all results are in (older than the axles)
 
 Next:
+- The owner fights the skeleton and says what feels wrong (how tough, how fast it crawls, the bite). Real sounds for it. Where it lives in the valley
+- The goblin model (GoblinTexture.fbx and .png) is saved but not in the game yet
 - The owner compares the two looks with F1 and says what is still off. Then maybe remove the clean one
 - The owner fights the troll with its real club, tries kicks and shoves, and says what feels wrong (also bones, cut throats, the knife's slash)
 - Voice lines: to be made with the ElevenLabs plugin (two rugged voices), for men who shout, threaten and beg. The git tag `before-new-sounds` is the game with the old sounds

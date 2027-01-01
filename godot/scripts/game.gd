@@ -625,7 +625,7 @@ func play() -> void:
 		say("Tab frees the mouse for these panels. Hold Ctrl to sneak.")
 		hud.story("The king of this valley sits in his camp, at the end of the path.\nKill him, and his hold on the land ends.", 9.0)
 	else:
-		say("Tab frees the mouse for these panels. Call a foe with 1 or 2, or pull the lever with E.")
+		say("Tab frees the mouse for these panels. Call a foe with 1, 2 or 4, or pull the lever with E.")
 
 
 func stop() -> void:
@@ -759,6 +759,26 @@ func call_troll() -> F:
 	return f
 
 
+## a skeleton with whatever it holds, or with nothing. Nothing else is different from calling a man
+func call_bones() -> F:
+	if mode != "play" or foes.filter(func(f): return f.on and not f.dead and not f.crip).size() >= 5:
+		return null
+	_clean_up()
+	var f := F.new(self, "bones")
+	f.brain = {rest = .8}
+	f.skill = clampf(randf_range(.1, .5) * foe_skill, 0.0, 1.0)
+	f.str = randf_range(.75, 1.05)
+	f.give_arm(R.draws(F.Bones.ARMS))
+	f.give_shield(R.draws(F.Bones.SHIELDS), 0x3a352c)
+	var at := _free_spot(me.pos() * Vector3(1, 0, 1), me.yaw, 7.0, .5)
+	at.y = sim.ground_at(at.x, at.z)
+	f.place(at, atan2(at.z - me.root.p.z, me.root.p.x - at.x))
+	foes.append(f)
+	F.Bones.cry(f, 1)
+	say("A skeleton comes for you%s." % (" with %s" % f.arm if f.arm != "" else ""))
+	return f
+
+
 ## old bodies go when there are many
 func _clean_up() -> void:
 	var l := foes.filter(func(f): return f.dead or f.crip)
@@ -803,6 +823,8 @@ func footstep(f: F, at: Vector3) -> void:
 		noise(f, 30.0 if f.kind == "troll" else lerpf(4.0 + maxf(0.0, v - 1.0) * 2.4, 1.6, f.duck), .3)
 	if f.kind == "troll":
 		sfx.play("bigstep", .7, at)
+	elif f.bony:
+		sfx.play("bonestep", .5, at, f.pitch * randf_range(.9, 1.1))
 	else:
 		# louder when you sprint, softer when you sneak
 		sfx.play("tread", (MY_STEPS if f == me else STEPS) * (1.0 - .6 * f.duck) * clampf(f.root.v.length() / 3.4, .5, 1.7), at, randf_range(.85, 1.1), f == me)
@@ -2416,7 +2438,7 @@ func _noises(dt: float) -> void:
 		if not k in ["limb", "gore"] and mt in ["Pine", "Oak", "Ironwood"]:
 			_thump(b.pt, v, b.p)
 		else:
-			sfx.play("body" if k == "limb" else "smack" if k == "gore" else "metal" if mt == "Iron" else "rock", v, b.p, clampf(1.3 - b.m / 700.0, .6, 1.2))
+			sfx.play("boneclack" if b.pt.get("what", "") in ["shell", "rib", "bone"] or b.part and b.part.who and b.part.who.bony else "body" if k == "limb" else "smack" if k == "gore" else "metal" if mt == "Iron" else "rock", v, b.p, clampf(1.3 - b.m / 700.0, .6, 1.2))
 		if b.m > 60.0 and dv > 2.5:
 			sfx.play("thump", v, b.p)
 			shake = maxf(shake, minf(.12, dv * b.m / 60000.0))
@@ -2593,6 +2615,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_1: call_man()
 			KEY_2: call_troll()
 			KEY_3: call_man("", true)
+			KEY_4: call_bones()
 			KEY_R:
 				if me.dead:
 					stop()

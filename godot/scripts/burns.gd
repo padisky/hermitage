@@ -42,6 +42,8 @@ static func tick(fire, dt: float) -> void:
 
 ## what the flames round him do to him
 static func _heat(fire, f, dt: float) -> void:
+	if f.bony: # bare bone does not burn
+		return
 	var near: Array = fire.flames_near(f.pos() + Vector3(0, .8 * f.C.size, 0), 2.4 * f.C.size, f)
 	var any: bool = not f.flames.is_empty()
 	if near.is_empty() and not any:
@@ -217,7 +219,7 @@ static func lame(f, p) -> void:
 
 ## a flame is pressed against him: a torch, a burning beam
 static func touch(fire, f, p, much: float) -> void:
-	if p.gone or p.loose:
+	if p.gone or p.loose or f.bony:
 		return
 	var w: Array = WEAR[worn(f, p.n)]
 	sear(fire, f, p, much * w[1])

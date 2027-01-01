@@ -361,3 +361,24 @@ CHANGED
 FIXED
 - The troll's fists almost never hit somebody lying on the ground. They
   stopped above you, or came down where you had been
+
+==============================================================================
+#30 - 1 January 2027 - Skeletons
+==============================================================================
+NEW
+- A skeleton to fight. Press 4, or click "Call a skeleton" in the panel
+- It is only bone. It does not bleed, feels no pain, never runs and does not
+  burn
+- Every blow adds up in the bone it hits, until the bone breaks off. Very hard
+  blows smash it to pieces
+- It only dies when its skull comes off or is smashed. Then it falls apart
+- Break its ribs often enough and both arms fall off. Break its hip and it
+  loses its legs
+- Without legs it crawls after you. Without arms it bites
+- It carries a sword, axe, mace, spear, knife, torch or nothing, and sometimes
+  a shield
+- Heavy weapons work best on it. Points slip between the ribs, and a knife
+  hardly scratches it
+- It attacks men and the troll too, and they fight back
+- First sounds for it: knocking bones, clattering teeth, a hiss and the
+  collapse. They will be replaced later

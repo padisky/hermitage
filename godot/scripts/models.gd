@@ -133,6 +133,28 @@ static func troll_skin() -> StandardMaterial3D:
 	return _mats["troll"]
 
 
+static var _bones: Resource = null
+
+
+## a piece of the skeleton, taken out of its model by tools/cut_skeleton.py
+static func bones(part_: String) -> ArrayMesh:
+	if not _bones:
+		_bones = load("res://models/skeleton.res")
+	return _bones.get_meta(part_)
+
+
+static func bones_skin() -> StandardMaterial3D:
+	if not _mats.has("bones"):
+		bones("head")
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = _unpack(_bones.get_meta("skin"))
+		m.roughness = .8
+		m.set_meta("dry", m.roughness)
+		m.roughness *= 1.0 - _wet * .5
+		_mats["bones"] = m
+	return _mats["bones"]
+
+
 static func _unpack(webp: PackedByteArray) -> ImageTexture:
 	var im := Image.new()
 	im.load_webp_from_buffer(webp)
@@ -308,7 +330,8 @@ static func warm() -> Node3D:
 		d.texture_albedo = t
 		d.size = Vector3.ONE * .1
 		g.add_child(d)
-	for k in ["skull", "jaw", "brain", "heart", "guts", "ribs", "meat"]:
+	bones_skin()
+	for k in ["skull", "jaw", "brain", "heart", "guts", "ribs", "meat", "shell", "rib", "bone"]:
 		for i in range(7, 13):
 			part({k = "gore", what = k, size = i * .1}).free()
 		g.add_child(part({k = "gore", what = k, size = 1.0}))
@@ -1266,6 +1289,20 @@ static func gib(g: Node3D, what: String, s: float) -> void:
 			for i in 4:
 				add(o, _ring(.035 + i * .006, .068 + i * .008), mat([0xa8685c, 0x96544c, 0xb07468, 0x8a3c3a][i], "flesh"), Vector3((i - 1.5) * .05, .012 * (i % 2), sin(i * 2.1) * .04), Vector3(i * .5 - .6, 0, i * .35 - .5))
 			add(o, cyl(.014, .016, .2, 7), mat(0x96544c, "flesh"), Vector3(.13, -.01, .03), Vector3(PI / 2, .8, 0))
+		"shell", "rib", "bone":
+			bone = mat(0x8a8470, "bone") # old and dirty, from a skeleton
+			var n := i0 % 2
+			if what == "shell":
+				add(o, _shell("skull%d" % (i0 % 3), ball(.09, 14), Vector3(-.05, -.03, 0), .1, i0 % 3 * 2.0), both(bone), Vector3(-.03, 0, 0))
+				return
+			if what == "rib":
+				for i in 2 + n:
+					add(o, _shell("rib%d" % i, _ring(.088, .106), Vector3(-.09, 0, -.03), .11, i * 1.7), both(bone), Vector3(-.02, (i - 1) * .045, 0), Vector3(0, i * .5, 0))
+				return
+			add(o, cyl(.0, .013, .07 + .03 * n, 5), bone, Vector3(.02, 0, 0), Vector3(0, 0, -PI / 2))
+			add(o, cyl(.013, .016, .07, 6), bone, Vector3(-.045, 0, 0), Vector3(0, 0, -PI / 2))
+			if n:
+				add(o, ball(.024, 7), bone, Vector3(-.085, 0, 0), Vector3.ZERO, Vector3(.8, .9, 1.15))
 		"ribs":
 			for i in 4:
 				add(o, _shell("rib%d" % i, _ring(.088, .106), Vector3(-.09, 0, -.03), .11, i * 1.7), both(bone), Vector3(-.02, (i - 1.5) * .045, 0))

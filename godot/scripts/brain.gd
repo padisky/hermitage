@@ -20,6 +20,8 @@ static func think(f: F, you: F, dt: float, all: Array) -> Vector3:
 		return Vector3.ZERO
 	if f.kind == "troll":
 		return Troll.think(f, you, dt, d, dist, all, _route, _turn)
+	if f.bony and (f.crawl or f.arms() == 0):
+		return F.Bones.think(f, you, dt, d, dist)
 	if f.crawl:
 		# he has lost his legs and wants to live
 		_turn(f, atan2(d.z, -d.x), 1.5, dt)
@@ -73,7 +75,7 @@ static func _man(f: F, you: F, dt: float, d: Vector3, dist: float, all: Array) -
 			f.take(f.lost)
 			f.lost = null
 			b.rest = .8
-			f.say("He picks up his %s." % kk)
+			f.say("%s picks up its %s." % [f.title, kk] if f.bony else "He picks up his %s." % kk)
 		elif q.length() < 5.0 and dist > 1.6:
 			return q.normalized() * 3.0
 	if f.flinch > 0.0 or f.stun > 0.0:
