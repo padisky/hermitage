@@ -41,7 +41,7 @@ Tests (use the `_console` program):
 - `--path godot --script res://tests/shots_close.gd -- <folder>`: wounds up close, and a check that no surface is inside out
 - `--headless --path godot --script res://tests/hands.gd`: drop and throw the shield, put the weapon away and draw it. Names: drop throw close sheath
 - `--headless --path godot --script res://tests/voices.gd`: which cry comes when
-- `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick arm
+- `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick arm down
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll

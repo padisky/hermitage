@@ -2673,8 +2673,8 @@ func pose(dt: float) -> void:
 	var bow := 0.0
 	if kind == "man" and act.has("W") and Vector2(aim.x - root.p.x, aim.z - root.p.z).length() < 1.7:
 		bow = smoothstep(.75, .15, aim.y - y)
-	elif kind == "troll" and act.has("W") and act.k in ["slam", "sweep"] and not Troll.t_up(self):
-		bow = .8 * smoothstep(0.0, act.W.wind, act.t) * (1.0 - smoothstep(act.W.dur - .6, act.W.dur, act.t))
+	elif kind == "troll" and act.has("W"):
+		bow = Troll.bend(self, act)
 	stoop += (bow - stoop) * (1.0 - exp(-dt * 11.0))
 	var low := maxf(maxf(stoop, duck * .85), smoothstep(0.0, .7, blend) if blend > 0.0 else 0.0)
 	var main := hand_side

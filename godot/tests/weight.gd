@@ -1,6 +1,6 @@
 extends SceneTree
 ## Blows by weight: the troll's club and fists, what a guard is worth, flying into things, kicks and shoves.
-## Run: godot --headless --path godot --script res://tests/weight.gd -- [guard miss fly kick arm]
+## Run: godot --headless --path godot --script res://tests/weight.gd -- [guard miss fly kick arm down]
 var g
 var bad := 0
 
@@ -25,7 +25,7 @@ func _initialize() -> void:
 	g.set_physics_process(false)
 	g.mach.from_text('{"parts":[],"links":[]}')
 	var all := OS.get_cmdline_user_args()
-	for n in (all if all.size() else PackedStringArray(["guard", "miss", "fly", "kick", "arm"])):
+	for n in (all if all.size() else PackedStringArray(["guard", "miss", "fly", "kick", "arm", "down"])):
 		call("_" + n)
 	print("ALL GOOD" if bad == 0 else "%d PROBLEMS" % bad)
 	quit()
@@ -97,6 +97,34 @@ func _miss() -> void:
 		if w:
 			top = maxf(top, w.at(w.tip()).length())
 	ok("the end of the club gets up to %.0f m/s" % top, top > 9.0 and top < 26.0)
+
+
+## both fists come down on whoever lies there, and on whoever is just getting up
+func _down() -> void:
+	for up in [99.0, 1.5]:
+		var hit := 0
+		var all := 0
+		for n in 8:
+			seed(n * 7 + 1)
+			var t = _before(2.0)
+			if t.club:
+				t.club.queue_free()
+				t.club = null
+			g.me.limp(Vector3(sin(n * 2.1), .5, 1.0) * (1.0 + n % 4))
+			g.me.up = up
+			t.brain.rest = .5
+			t.brain.rock_t = 99.0
+			var got := false
+			var slam := false # if he is nearly up again it may sweep instead
+			for i in 260:
+				t.brain.prey = g.me
+				ticks(1)
+				slam = slam or t.act.get("k", "") == "slam"
+				for k in t.paws:
+					got = got or t.act.get("k", "") == "slam" and t.act.t > t.act.W.wind and t.paws[k].rang.get(g.me, -9.0) > g.sim.time - .05
+			hit += int(got)
+			all += int(slam)
+		ok("a man on the ground%s: the fists hit him %d of %d times" % ["" if up > 9.0 else ", getting up", hit, all], all > 3 and hit >= all - 1)
 
 
 ## no arm of the troll goes through its breast or round its back

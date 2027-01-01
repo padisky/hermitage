@@ -349,3 +349,15 @@ FIXED
 - The troll's arm no longer goes through its chest and behind its back
 - The club no longer passes through its other arm
 - Its elbow no longer jumps when it lifts the club or a boulder
+
+==============================================================================
+#29 - 1 January 2027 - Do not stay down
+==============================================================================
+CHANGED
+- The troll goes down on its knees to strike somebody on the ground
+- It follows you a little while you slide or get up. If you stand, you can
+  still step aside
+- It no longer sweeps at people who crawl, it strikes them from above
+FIXED
+- The troll's fists almost never hit somebody lying on the ground. They
+  stopped above you, or came down where you had been

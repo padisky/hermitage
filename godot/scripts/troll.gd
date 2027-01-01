@@ -51,21 +51,22 @@ static func think(f, you, dt: float, d: Vector3, dist: float, all: Array, go: Ca
 		if f.act.has("W") and f.act.t < f.act.W.wind * .8:
 			turn.call(f, atan2(-d.z, d.x), 1.6, dt)
 		# it steps into the blow
-		return f.fwd() * 1.5 if f.act.has("W") and f.act.k in ["sweep", "slam"] and dist > (2.5 if club(f) else 1.7) and f.act.t < f.act.W.hit else Vector3.ZERO
+		return f.fwd() * 1.5 if f.act.has("W") and f.act.k in ["sweep", "slam"] and dist > (1.2 if _down(you) and not (club(f) and f.act.use.has(1)) else 2.5 if club(f) else 1.7) and f.act.t < f.act.W.hit else Vector3.ZERO
 	turn.call(f, atan2(-d.z, d.x), 3.0, dt)
 	var front: bool = f.fwd().dot(d.normalized()) > .75
 	var far: float = 2.0 + (1.2 if club(f) else .25)
+	var low: bool = you.rag or you.crawl # a sweep goes over whoever lies or crawls
 	if f.arms() > 0 and b.rest <= 0.0 and front and not above:
 		var k := ""
 		if dist < 2.0:
 			var l := [["slam", 3.0]]
-			if not you.rag and not f.crawl:
+			if not low and not f.crawl:
 				l.append(["sweep", 3.5 if f.arm_ok("R") else 0.0])
 				if b.grab_t <= 0.0 and f.arm_ok("R") and you.kind == "man":
 					l.append(["grab", 3.5])
 			k = f.R.draws(l)
-		elif dist < far and not you.rag and f.arm_ok("R") and not f.crawl:
-			k = "slam" if club(f) and randf() < .35 else "sweep"
+		elif dist < far and not you.rag and f.arm_ok("R") and not f.crawl and (club(f) or not low):
+			k = "slam" if low or club(f) and randf() < .35 else "sweep"
 		if k != "":
 			start(f, k)
 			b.rest = .6 if k == "slam" else .9
@@ -125,6 +126,25 @@ static func t_up(f) -> bool:
 	return not t or not t.rag and not t.crawl
 
 
+static func _down(t) -> bool:
+	return t.rag or t.crawl or t.blend > 0.0
+
+
+## how deep it goes into its knees and its back, to reach what lies on the ground. Whoever is halfway up again gets it halfway down
+static func bend(f, a: Dictionary) -> float:
+	var back := 1.0 - smoothstep(a.W.dur - .6, a.W.dur, a.t)
+	if a.k == "slam":
+		var low := smoothstep(1.15, .4, a.at.y - f.y)
+		# the club reaches the ground by itself, the fists need the whole back behind them
+		return (.8 if a.use.has(1) and club(f) else DEEP) * low * back * (.5 * smoothstep(0.0, a.W.wind, a.t) + .5 * smoothstep(a.W.wind * .8, a.W.hit - .15, a.t))
+	if a.k == "sweep" and not t_up(f):
+		return .8 * smoothstep(0.0, a.W.wind, a.t) * back
+	return 0.0
+
+
+const DEEP := 1.15
+
+
 ## a sweep: the angle of the arm, to the right of straight ahead
 static func _angle(a: Dictionary) -> float:
 	var x := 0.0
@@ -148,7 +168,8 @@ static func hands(f, a: Dictionary, sh: Callable) -> Dictionary:
 			var u := smoothstep(0.0, a.W.wind * .8, a.t)
 			for k in a.use:
 				var s: Vector3 = sh.call(k)
-				var to: Vector3 = _goal(f, a) - s
+				# a little through him, and the two fists side by side
+				var to: Vector3 = _goal(f, a) + (rt * k * .12 if a.use.size() > 1 else Vector3.ZERO) - Vector3(0, .1, 0) - s
 				var flat := (to * Vector3(1, 0, 1)).normalized()
 				var high: Vector3 = s + Vector3(0, 1.35, 0) - fw * .35 - rt * k * .3
 				var low: Vector3 = s + to if not (k > 0 and club(f)) else s + flat * 1.25 + Vector3(0, clampf(to.y * .6, -1.1, -.3), 0)
@@ -183,11 +204,18 @@ static func hands(f, a: Dictionary, sh: Callable) -> Dictionary:
 	return out
 
 
-## the spot a slam is meant for. He chooses it while he lifts his arms, then it is too late to change it
+## the spot a slam is meant for. He chooses it while he lifts his arms, then it is too late to change it.
+## Only whoever lies there, or is just getting up, he still follows a little
 static func _goal(f, a: Dictionary) -> Vector3:
 	var t = f.brain.get("prey")
-	if t and a.t < a.W.wind * .7 and t.pos().distance_to(f.pos()) < 5.0:
-		a.at = t.P.chest.tf.origin + f.right() * a.off
+	if t and t.pos().distance_to(f.pos()) < 5.0:
+		var low := _down(t)
+		var to: Vector3 = t.P.chest.tf.origin + f.right() * a.off * (.3 if low else 1.0)
+		if a.t < a.W.wind * .7:
+			a.at = to
+		elif low and a.t < a.W.hit - .1:
+			a.at = a.at.move_toward(to, 3.0 * maxf(0.0, a.t - a.get("seen", a.t)))
+		a.seen = a.t
 	return a.at
 
 
