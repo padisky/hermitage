@@ -337,3 +337,15 @@ CHANGED
 - A kick (Q) has to reach him, and it hurts a little
 REMOVED
 - The fixed push and the dice behind the troll's blows
+
+==============================================================================
+#28 - 1 January 2027 - The troll's arms
+==============================================================================
+CHANGED
+- The troll turns its whole upper body with a sweep, back for the wind-up and
+  round with the blow
+- It lifts the club in front of its shoulder before it strikes from above
+FIXED
+- The troll's arm no longer goes through its chest and behind its back
+- The club no longer passes through its other arm
+- Its elbow no longer jumps when it lifts the club or a boulder

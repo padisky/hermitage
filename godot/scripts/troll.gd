@@ -102,11 +102,16 @@ static func give_club(f) -> void:
 
 
 ## how far the torso turns and leans in this moment: {y, z}
-static func torso(a: Dictionary) -> Vector2:
+static func torso(f, a: Dictionary) -> Vector2:
 	match a.k:
 		"sweep":
 			var p := _angle(a)
-			return Vector2(-p * .45, .18)
+			# the shoulders turn with the blow, and the weight of the club takes them further round
+			var t: Wi.Tool = f.paws.get(1)
+			if t and t.live:
+				var x: Vector3 = t.q * Vector3.RIGHT if t.k == "club" else t.hand() - f.shoulder(1)
+				p = lerpf(p, atan2(x.dot(f.right()), x.dot(f.fwd())), .5) if absf(p) < 2.5 else p
+			return Vector2(clampf(-p * .62, -1.1, 1.1), .18) * (1.0 - smoothstep(a.W.dur - .5, a.W.dur, a.t))
 		"grab":
 			return Vector2(0, .38 * sin(PI * clampf(a.t / a.W.dur, 0, 1))) if not a.has("has") else Vector2(.25 * sin(a.t * 3.0), -.1)
 		"hurl":
@@ -147,7 +152,7 @@ static func hands(f, a: Dictionary, sh: Callable) -> Dictionary:
 				var flat := (to * Vector3(1, 0, 1)).normalized()
 				var high: Vector3 = s + Vector3(0, 1.35, 0) - fw * .35 - rt * k * .3
 				var low: Vector3 = s + to if not (k > 0 and club(f)) else s + flat * 1.25 + Vector3(0, clampf(to.y * .6, -1.1, -.3), 0)
-				out[k] = (s + Vector3(0, -1.55, 0) + fw * .1).lerp(high, u).lerp(s + (low - s).limit_length(1.72), v)
+				out[k] = ((s + Vector3(0, -1.55, 0) + fw * .1).lerp(high, u) + (fw * 1.1 + rt * k * .2) * sin(PI * u)).lerp(s + (low - s).limit_length(1.72), v) + (fw * .5) * sin(PI * v)
 		"sweep":
 			var p := _angle(a)
 			var s: Vector3 = sh.call(1)
@@ -170,7 +175,7 @@ static func hands(f, a: Dictionary, sh: Callable) -> Dictionary:
 			var v := smoothstep(a.W.wind, a.W.hit, a.t)
 			var low: Vector3 = f.pos() + fw * 1.1 + rt * .6 + Vector3(0, .6, 0)
 			var high: Vector3 = s - fw * .5 + Vector3(0, .95, 0) + rt * .25
-			out[1] = (s + Vector3(0, -1.0, 0)).lerp(low, u).lerp(high, w).lerp(s + fw * 1.5 + Vector3(0, .25, 0), v)
+			out[1] = (s + Vector3(0, -1.0, 0)).lerp(low, u).lerp(high, w).lerp(s + fw * 1.5 + Vector3(0, .25, 0), v) + (fw * .9 + rt * .3) * sin(PI * w)
 	if back < 1.0:
 		for k in out:
 			var s: Vector3 = sh.call(k)
@@ -191,6 +196,8 @@ static func along(f) -> Vector3:
 	var a: Dictionary = f.act
 	if a.has("W") and a.k == "sweep" and a.t < a.W.dur - .4:
 		var p := _angle(a)
+		if a.way < 0.0: # backhand the wrist leads, so that the far end of the club lands and not the part near the hand
+			p += LEAD * smoothstep(a.W.wind * .8, a.W.wind + .15, a.t) * (1.0 - smoothstep(a.W.hit, a.W.hit + .4, a.t))
 		return (f.fwd() * cos(p) + f.right() * sin(p) + Vector3(0, -.1 if t_up(f) else -.2, 0)).normalized()
 	if a.has("W") and a.k == "slam" and a.use.has(1) and a.t < a.W.dur - .4:
 		var to: Vector3 = _goal(f, a) - f.P.forearm_R.tf * GRIP
@@ -260,6 +267,54 @@ static func follow(f) -> void:
 
 static func hand(f) -> Vector3:
 	return f.P.forearm_R.tf * Vector3(0, -.58, 0)
+
+
+## where its hand can be, seen from the breast, its own side +z. An arm passes in front of the trunk, never through it,
+## and goes behind it only a little. Above the shoulder it is free
+static func _room(h: Vector3) -> Vector3:
+	var least := lerpf(.78, -.35, smoothstep(.4, .9, h.z))
+	h = Vector3(maxf(h.x, lerpf(least, -.6, smoothstep(.5, .9, h.y))), h.y, maxf(h.z, -.45))
+	# never close to its own shoulder: there the elbow would flip from one side to the other. It goes round in front
+	var d := h - SHOULDER
+	var l := d.length()
+	return h if l > NEAR else SHOULDER + (d + Vector3(1.0, 0, .2) * (NEAR - l)).normalized() * NEAR
+
+
+const SHOULDER := Vector3(.03, .3, .82) ## seen from the middle of the breast
+const NEAR := .85
+
+
+const LEAD := .5
+const ACROSS := -1.5 ## how far round the club points, seen from the breast: across it, and behind its own side
+const BEHIND := 2.2
+
+
+## the shoulder and the wrist stop the arm and the club where a real one would. c: the breast right now
+static func bounds(t: Wi.Tool, c: Transform3D) -> void:
+	var f = t.who
+	var was := t.hand()
+	var off: Vector3 = c * (f.mirror(_room(f.mirror(c.affine_inverse() * was, t.side)), t.side) as Vector3) - was
+	if off.length_squared() > 1e-8:
+		t.p += off
+		var n := off.normalized()
+		t.v -= n * minf(0.0, (t.v - f.root.v).dot(n))
+	if t.k != "club":
+		return
+	var x: Vector3 = f.mirror(c.basis.inverse() * (t.q * Vector3.RIGHT), t.side)
+	var flat := Vector2(x.x, x.z)
+	if flat.length() < .45: # it points up or down
+		return
+	var a := flat.angle()
+	if a > ACROSS and a < BEHIND:
+		return
+	var over := angle_difference(a, ACROSS if absf(angle_difference(a, ACROSS)) < absf(angle_difference(a, BEHIND)) else BEHIND)
+	var h := t.hand()
+	var up: Vector3 = c.basis.y.normalized()
+	t.q = (Quaternion(up, -over * t.side) * t.q).normalized()
+	t.p = h + t.q * Vector3(t.com, 0, 0)
+	var spin := t.w.dot(up)
+	if spin * over * t.side > 0.0: # it was still turning further
+		t.w -= up * spin
 
 
 ## who and what is near enough

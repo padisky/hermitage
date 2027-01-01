@@ -40,6 +40,7 @@ Works:
 - Wounds: bones stand 1.7 times as much (`bone` in rules.gd). A cut across the neck opens the throat and often stops at the bone; a second cut, or a very strong one, takes the head off. The knife slashes (left click) and stabs, but takes no limbs off
 - Troll: tougher hide (`hide` in rules.gd), twice the blood, wounds close slowly, harder blows. Cuts only reach its flesh, stabs go deeper. It hunts whoever is nearest, men too, and they fight back.
 - Blows by weight: the troll's arms (62 kg) and club (115 kg) are real things its muscles push (`MIGHT`, `TWIST` in troll.gd). Their speed and weight where they touch decide wounds and flight; men's blows, kicks (Q) and shoves (C) pass on their push by the same rule (`passes()` in wield.gd, `carry()` and `stands()` in fighter.gd). A clean club hit throws a man 4 to 10 m. Bare arms break, a sword is knocked away, a shield saves your life but not your footing. Flying bodies are hurt by trees, walls and people
+- The troll's arm stays in front of its body: `bounds()` and `_room()` in troll.gd limit shoulder and wrist, and the whole trunk turns with a sweep (`torso()`). `weight.gd -- arm` checks it
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included

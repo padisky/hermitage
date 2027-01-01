@@ -2695,7 +2695,7 @@ func pose(dt: float) -> void:
 	want.x = clampf(acc.dot(r) * .01, -.12, .12) + (.18 * limpy * float(not feet[1].sw)) - clampf(yv * sp * .011, -.13, .13)
 	want.x += .08 * (float(bad.has("arm_R")) - float(bad.has("arm_L"))) # a dead arm pulls the shoulder down
 	if kind == "troll" and act.has("W"):
-		var tt := Troll.torso(act)
+		var tt := Troll.torso(self, act)
 		want += Vector3(0, tt.x, tt.y)
 	if not sw.is_empty():
 		want += Vector3(ahead.roll * main, ahead.tw * main * 1.15, ahead.ln)
@@ -2943,6 +2943,8 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 		hand[-main] = s0 + (F * (o.H as Vector3) - s0).limit_length(reach * .97)
 	if kind == "troll" and act.has("W"):
 		hand.merge(Troll.hands(self, act, func(k): return _shoulder(sb, spn, k)), true)
+		for k in hand:
+			hand[k] = mid + sb * mirror(Troll._room(mirror(sb.inverse() * (hand[k] - mid), k)), k)
 	if not shd.is_empty() and arm_ok("L" if main > 0 else "R"):
 		var w := guard_at(guard.x * main, guard.y, true) if not guard.is_empty() else {H = Vector3(.33, -.2, -.17), d = Vector3(.92, 0, -.38).normalized(), e = Vector3.UP, go = false} if near or not act.is_empty() else {H = Vector3(.1, -.42, -.3), d = Vector3(.35, 0, -.94).normalized(), e = Vector3.UP, go = false}
 		if me and g.charge > 0.0 and g.throw_off: # lying flat, and drawn across the body
@@ -2993,6 +2995,11 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 		var el := ELBOW
 		if k == main and not sw.is_empty():
 			el = (sw.el as Vector3).lerp(ELBOW, sw.out)
+		elif kind == "troll" and by == "arm": # across the breast the elbow goes ahead of it, or the arm would lie inside
+			var at: Vector3 = mirror(sb.inverse() * ((paws[k].hand() if paws.has(k) and paws[k].live else to) - sh), k)
+			el = ELBOW.lerp(Vector3(1.0, -.3, .4), smoothstep(.1, -.7, at.z))
+			if act.get("k", "") in ["slam", "hurl"]: # lifted over the head it points out to the side
+				el = el.lerp(Vector3(-.1, -.35, 1.0), smoothstep(-1.0, -.3, at.y))
 		elif not guard.is_empty() and by == "arm":
 			el = Vector3(-.3, -.8, .9)
 		elif by == "":

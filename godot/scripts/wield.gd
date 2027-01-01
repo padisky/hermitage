@@ -244,9 +244,8 @@ static func _drive(t: Tool, u: float, h: float) -> void:
 		t.v -= o * pull
 		if t.heavy: # what he cannot stop drags him along
 			t.who.root.v += o * Vector3(1, 0, 1) * pull * t.m / t.who.C.M
-			return
 	if t.heavy:
-		return
+		return t.who.Troll.bounds(t, t.c0.interpolate_with(t.c1, u))
 	# and none goes through its own body or round behind it: the body takes it along when it turns
 	var c := t.c0.interpolate_with(t.c1, u)
 	var was := t.hand()

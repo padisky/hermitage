@@ -1,6 +1,6 @@
 extends SceneTree
 ## Blows by weight: the troll's club and fists, what a guard is worth, flying into things, kicks and shoves.
-## Run: godot --headless --path godot --script res://tests/weight.gd -- [guard miss fly kick]
+## Run: godot --headless --path godot --script res://tests/weight.gd -- [guard miss fly kick arm]
 var g
 var bad := 0
 
@@ -25,7 +25,7 @@ func _initialize() -> void:
 	g.set_physics_process(false)
 	g.mach.from_text('{"parts":[],"links":[]}')
 	var all := OS.get_cmdline_user_args()
-	for n in (all if all.size() else PackedStringArray(["guard", "miss", "fly", "kick"])):
+	for n in (all if all.size() else PackedStringArray(["guard", "miss", "fly", "kick", "arm"])):
 		call("_" + n)
 	print("ALL GOOD" if bad == 0 else "%d PROBLEMS" % bad)
 	quit()
@@ -97,6 +97,31 @@ func _miss() -> void:
 		if w:
 			top = maxf(top, w.at(w.tip()).length())
 	ok("the end of the club gets up to %.0f m/s" % top, top > 9.0 and top < 26.0)
+
+
+## no arm of the troll goes through its breast or round its back
+func _arm() -> void:
+	for k in ["sweep", "slam", "hurl"]:
+		for way in [1.0, -1.0]:
+			var t = _before(8.0)
+			g.Troll.start(t, k)
+			t.act.way = way
+			var deep := 0.0
+			var flick := 0.0
+			var was := {}
+			for i in 200:
+				t.brain.rest = 99.0
+				ticks(1)
+				for s in ["R", "L"]:
+					var e: Vector3 = t.P.chest.tf.affine_inverse() * (t.P["forearm_" + s].tf * Vector3(0, .45, 0))
+					flick = maxf(flick, e.distance_to(was.get(s, e)))
+					was[s] = e
+					for u in [-.47, -.1, .3]:
+						var h: Vector3 = t.P.chest.tf.affine_inverse() * (t.P["forearm_" + s].tf * Vector3(0, u, 0))
+						h.z *= 1.0 if s == "R" else -1.0
+						if h.y > -1.1 and h.y < .5:
+							deep = maxf(deep, .5 - h.x if h.z < .55 else -.75 - h.x)
+			ok("%s%s: the arm stays in front of the body (%.2f m inside), the elbow moves at most %.2f m at once" % [k, "" if way > 0.0 else ", the other way", deep, flick], deep < .2 and flick < .35)
 
 
 func _fly() -> void:
