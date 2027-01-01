@@ -114,7 +114,7 @@ Godot:
 - Names of a test's parts go after `--`. Without it, everything runs
 - test_physics.gd compares with the browser version. A number changed on purpose in rules.gd must be set back there, as `bone` and `hide` are
 - Do not replace a `.wav` that has an `.import` file: the old sound keeps playing. Use a new name
-- A new look needs a picture before it is called done: run a script with a window, save the viewport, look at it. `tests/shots_close.gd` shows how
+- A new look needs a picture before it is called done: run a script with a window, save the viewport, look at it. `shot()` in `tests/shots.gd` shows how
 - In the JSON of a test's machine write `0.8`, not `.8`: otherwise it is not read and the old machine stays, without a word
 - Measure a fight before changing its numbers: blocks against the troll never counted, and no one had noticed
 
