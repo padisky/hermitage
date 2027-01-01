@@ -18,10 +18,33 @@ static func enemy(a: F, b: F) -> bool:
 	return a != b and a.side() != b.side()
 
 
+## whom somebody fights who was called and lives nowhere. The troll takes whoever is nearest. Men come for you, until the troll is too close or hits them
+static func _target(f: F, g) -> F:
+	var b := f.brain
+	var was: F = b.get("prey")
+	var best: F = g.me
+	if f.kind == "troll":
+		var l := 1e9
+		for t: F in [g.me] + g.foes:
+			if t.kind == "man" and alive(t):
+				var d := t.pos().distance_to(f.pos()) * (.7 if t == was else 1.0)
+				if d < l:
+					l = d
+					best = t
+	elif was and was.kind == "troll" and alive(was):
+		best = was
+	else:
+		for t: F in g.foes:
+			if t.kind == "troll" and alive(t) and t.pos().distance_to(f.pos()) < minf(7.0, g.me.pos().distance_to(f.pos())):
+				best = t
+	b.prey = best
+	return best
+
+
 static func think(f: F, g, dt: float) -> Vector3:
 	var b := f.brain
 	if not b.has("home"):
-		return Brain.think(f, g.me, dt, g.foes)
+		return Brain.think(f, _target(f, g), dt, g.foes)
 	if not alive(f):
 		return Vector3.ZERO
 	b.t = b.get("t", randf() * .2) - dt
@@ -146,7 +169,7 @@ static func _look(f: F, g, dt: float) -> void:
 			if at.distance_to(g.me.pos()) < 40.0:
 				f.say("%s sees the fire and shouts." % f.title)
 	for t: F in [g.me] + g.foes:
-		if not t or not enemy(f, t) or not alive(t) or t.brain.get("mood", "") == "beg" or not t.brain.has("home") and not t.me:
+		if not t or not enemy(f, t) or not alive(t) or t.brain.get("mood", "") == "beg" and f.kind == "man" or not t.brain.has("home") and not t.me and f.kind == t.kind:
 			continue
 		if f.pos().distance_to(t.pos()) > 46.0:
 			continue
@@ -162,7 +185,7 @@ static func _look(f: F, g, dt: float) -> void:
 		b.lost_t = 0.0
 		if b.know >= 1.0 and b.mood in ["calm", "wary", "douse"]:
 			alarm(f, g, best)
-		elif b.mood == "fight" and best != b.prey and best.pos().distance_to(f.pos()) < 4.0:
+		elif b.mood == "fight" and best != b.prey and (best.pos().distance_to(f.pos()) < 4.0 or f.kind == "troll" and best.pos().distance_to(f.pos()) * 1.5 < b.prey.pos().distance_to(f.pos())):
 			b.prey = best
 		elif b.know > .45 and b.mood == "calm":
 			_wonder(f, g, best.pos())
@@ -459,7 +482,7 @@ static func _fear(f: F, g, prey: F, dt: float) -> void:
 		b.tired = 0.0
 		f.act = {}
 		f.guard = {}
-		f.cry(3)
+		f.cry(3, "hurtbad" if f.kind == "man" else "")
 		if f.kind == "man":
 			g.noise(f, 26.0, 1.0, prey)
 			f.say("%s has had enough. He runs and calls for help." % f.title)
@@ -522,7 +545,7 @@ static func _give_up(f: F, g) -> void:
 	f.lost = null
 	if not f.shd.is_empty():
 		f.drop_shield()
-	f.cry(2)
+	f.cry(2, "whimper" if f.kind == "man" else "")
 	f.say("%s throws his weapon away and begs for his life." % f.title)
 
 
@@ -556,14 +579,18 @@ static func _beg(f: F, g, prey: F, dt: float) -> Vector3:
 		if f.arm_ok("L"):
 			f.hold_l = h - f.right() * .33 + f.fwd() * .16 + Vector3(0, .08, 0) - shake
 	if fmod(b.beg_t, 3.4) < dt:
-		f.cry(0)
+		f.cry(0, "whimper" if f.kind == "man" else "")
 	return Vector3.ZERO
 
 
 ## somebody hit him. Whoever did it is his enemy now
 static func struck(f: F, by: F, g) -> void:
 	var b := f.brain
-	if not b.has("home") or not by or not enemy(f, by) or not alive(f):
+	if not by or not enemy(f, by) or not alive(f):
+		return
+	if not b.has("home"):
+		if by.kind == "troll" and not f.me:
+			b.prey = by
 		return
 	b.seen_at = by.pos()
 	if b.mood in ["calm", "wary"]:

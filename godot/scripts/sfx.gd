@@ -1,11 +1,12 @@
 extends Node3D
-## Plays the sounds that were exported from the browser version.
+## Plays the sounds: those of the browser version, and the recorded voices that tools/cut_voices.py cuts.
 
 var volume := .8
 var _bank := {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _last := {}
 var _next := 0
+var _throat := {} ## who is crying out right now: the player his voice comes from
 
 
 func _ready() -> void:
@@ -62,6 +63,55 @@ func loop(k: String) -> AudioStreamPlayer:
 	return p
 
 
+## a voice. A man has only one: a new cry ends the one before. It follows his head. Returns how long it lasts
+func voice(who, k: String, v: float, pitch: float) -> float:
+	hush(who, .05)
+	if not _bank.has(k):
+		return 0.0
+	play(k, v, who.P.head.tf.origin, pitch, true)
+	_throat[who] = _last_p
+	return _last_p.stream.get_length() / _last_p.pitch_scale
+
+
+## he falls silent, within so many seconds
+func hush(who, sec := .1) -> void:
+	if not _throat.has(who):
+		return
+	var p: AudioStreamPlayer3D = _throat[who]
+	_throat.erase(who)
+	if p.playing:
+		var t := create_tween()
+		t.tween_property(p, "volume_db", -60.0, sec)
+		t.tween_callback(p.stop)
+		p.set_meta("fade", t)
+
+
+func quiet() -> void:
+	for who in _throat.keys():
+		hush(who)
+
+
+func _process(_dt: float) -> void:
+	for who in _throat.keys():
+		if _throat[who].playing:
+			_throat[who].global_position = who.P.head.tf.origin
+		else:
+			_throat.erase(who)
+
+
+func _pick(k: String) -> AudioStream:
+	var l: Array = _bank[k]
+	var s: AudioStream = l.pick_random()
+	if l.size() > 1 and s == _was.get(k): # never the same one twice running
+		s = l[(l.find(s) + 1 + randi() % (l.size() - 1)) % l.size()]
+	_was[k] = s
+	return s
+
+
+var _was := {}
+var _last_p: AudioStreamPlayer3D = null
+
+
 func play(k: String, v := .7, at := Vector3.ZERO, pitch := 1.0, always := false) -> void:
 	if not _bank.has(k):
 		return
@@ -77,7 +127,14 @@ func play(k: String, v := .7, at := Vector3.ZERO, pitch := 1.0, always := false)
 			p = q
 			break
 	_next = (_next + 1) % _pool.size()
-	p.stream = _bank[k].pick_random()
+	if p.has_meta("fade"):
+		p.get_meta("fade").kill()
+		p.remove_meta("fade")
+	for who in _throat.keys(): # everything is busy, somebody loses his voice
+		if _throat[who] == p:
+			_throat.erase(who)
+	_last_p = p
+	p.stream = _pick(k)
 	p.volume_db = linear_to_db(clampf(v * volume, .001, 1.6))
 	p.pitch_scale = clampf(pitch, .4, 2.0)
 	p.global_position = at

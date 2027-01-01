@@ -82,7 +82,7 @@ static func catch(fire, f, n: String) -> void:
 		g.sfx.play("ignite", .6, f.P[n].tf.origin, 1.15)
 		f.fire_t = 0.0
 		if not f.dead:
-			f.cry(3)
+			f.cry(3, "fire" if f.kind == "man" else "")
 			f.say("%s %s on fire!" % [f.it(), "are" if f.me else "is"])
 		if f.me:
 			g.hud.tip("You burn! Hold Ctrl to beat the flames out with your hands, or get into water")
@@ -121,6 +121,9 @@ static func _aflame(fire, f, dt: float) -> void:
 			f.singe[n] = -1.2 # what has burnt once does not catch again at once
 	if f.flames.is_empty():
 		g.sfx.play("sizzle", .4, f.pos() + Vector3(0, 1, 0))
+		if f.kind == "man" and not f.dead and f.cry_l == f.CRY.man_fire[0]:
+			f._silence(.7)
+			f.moan_t = 1.0
 		if f.me and not f.dead:
 			g.hud.tip("The flames are out")
 		return
@@ -171,12 +174,12 @@ static func _stage(fire, f, p, i: int) -> void:
 	var me: bool = f.me
 	if i == 1:
 		g.sfx.play("sizzle", .45, p.tf.origin, randf_range(.85, 1.15))
-		f.cry(3 if randf() < .6 else 2)
+		f.cry(3 if randf() < .6 else 2, "fire" if f.kind == "man" and not f.flames.is_empty() else "")
 		if me:
 			f.say("Your %s blisters." % what)
 	elif i == 2:
 		g.sfx.play("sizzle", .7, p.tf.origin, .8)
-		f.cry(3)
+		f.cry(3, "fire" if f.kind == "man" else "")
 		if me or p.n in BIG:
 			f.say("%s %s is burnt to the flesh." % [f.own(), what])
 		if p.n == "chest" or p.n == "head":
@@ -246,7 +249,7 @@ static func panic(fire, f, dt: float) -> Variant:
 		b.wary_t = 9.0
 		b.sleeps = false
 	if fmod(f.fire_t, 1.3) < dt:
-		f.cry(3)
+		f.cry(3, "fire" if f.kind == "man" else "")
 	var land = g.land
 	var to := Vector3.INF
 	if fire.sim.hills and land.has_method("stream_x"):

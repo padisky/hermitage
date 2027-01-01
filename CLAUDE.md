@@ -22,6 +22,7 @@
 - Don't refactor things the owner didn't ask about.
 - Keep replies short.
 - At the end of each task, update the Status list below: what works and what comes next.
+- Always update `PATCHNOTES.txt` too, without being asked, at the end of every task that changes the game. Add a new numbered entry at the bottom (oldest first), with date and title, under NEW, CHANGED, FIXED or REMOVED. Write it for players: short, plain English, no file names. Only what really is in the game. Never rewrite old entries.
 - Keep this file under 200 lines.
 
 ## Status (Godot version, in `godot/`)
@@ -33,6 +34,9 @@ Works:
 - Troll: the owner's own model (TrollTexture.fbx and .png, made with Meshy), cut into the eleven body parts. Wounds, burns and lost limbs keep its painted skin. `TROLL_HEAD` in fighter.gd picks the head
 - Men: the owner's own models (BodyTexture.fbx, HeadTextures.fbx). One body, six heads split into separate pieces; every man gets a random head, hair, beard, skin tone, clothes, sleeves, bracers, sometimes bare feet. Faces blink, scowl, scream. Armour and clothes follow the new body. You always have the scarred head
 - Crank speed slider (1 to 20 times) in the panel while you play, for testing
+- Voices: the owner's ElevenLabs recordings (`Sounds/`), cut into single cries by `tools/cut_voices.py`. `CRY` in fighter.gd says which cry beats which and how loud. Each man has one voice that follows his head and keeps its pitch. Heavy loads: he strains, and breathes out when he lets go. The troll keeps its old sounds
+- Wounds: bones stand 1.7 times as much (`bone` in rules.gd). A cut across the neck opens the throat and often stops at the bone; a second cut, or a very strong one, takes the head off. The knife slashes (left click) and stabs, but takes no limbs off
+- Troll: tougher hide (`hide` in rules.gd), twice the blood, wounds close slowly, harder blows. Cuts only reach its flesh, stabs go deeper. It hunts whoever is nearest, men too, and they fight back. A raised guard facing it always catches the blow, but you are thrown back 2 to 3 m and tire; the second or third breaks the guard
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 Known problems:
@@ -42,13 +46,20 @@ Known problems:
 - The troll's skirt is stiff: its thighs can poke through on big steps. Its right shoulder shows a seam up close
 - All men have the same height and build, the fat head too. Hair and beards are simple shells made by code
 - Heavy wheels top out near 80 rad/s, however fast you crank (rounding in the solver slows them)
+- Many swings at the neck still hit the skull and kill there. A swing seldom takes a head off below strength 2
+- A careful automatic player no longer beats the troll within 45 s (before: 5 of 6). The owner has not yet said whether it is too hard now
 - Godot crashes when a test that loads the game quits, after all results are in (older than the axles)
 
 Next:
-- Nothing decided yet. The owner tries axles, wheels, fire and the shield and belt keys, the new troll and the new men, then says what feels wrong
-- New voices: the owner makes cries on the ElevenLabs website and puts them into `Sounds/` (Grunt1.mp3 and so on); then they get cut, evened out and built in, with voice lines made through the plugin. The git tag `before-new-sounds` is the game with the old sounds
+- Nothing decided yet. The owner tries the tougher bones, cut throats, the knife's slash and the stronger troll, then says what feels wrong
+- Voice lines: to be made with the ElevenLabs plugin (two rugged voices), for men who shout, threaten and beg. The git tag `before-new-sounds` is the game with the old sounds
+- Sounds from the ElevenLabs website cost far fewer credits than from the plugin: cries come from the website (the owner makes them), the plugin is for speech. The free plan is non-commercial and asks for credit
+- Not brought over from the browser version yet: animals, gathering, crafting, saving a game, strength training, the guided build
 
-## Files (plain scripts sharing one scope, loaded in this order)
+## Files of the Godot version
+`godot/README.md` lists every script, every test with its command, and what to know before changing something. Read the part you need.
+
+## Files of the browser version (plain scripts sharing one scope, loaded in this order)
 | File | What it holds |
 |---|---|
 | rules.js | materials, layers of the body, `strike()`: what a blow does |
@@ -65,18 +76,26 @@ Next:
 | machine.js | building parts, blueprint to physics |
 | game.js | everything that ties it together: input, fighting, AI, gathering, workbench, saving, main loop |
 
-`rules.js`, `craft.js`, the first half of `land.js` and `SYN` in `sound.js` need no graphics. Move those first when porting.
+`craft.js` and the first half of `land.js` need no graphics.
 
 ## Lessons that cost time
+Godot:
+- A test hangs without a word when a script has a mistake. Check it first with `--check-only`
+- Names of a test's parts go after `--`. Without it, everything runs
+- test_physics.gd compares with the browser version. A number changed on purpose in rules.gd must be set back there, as `bone` and `hide` are
+- Do not replace a `.wav` that has an `.import` file: the old sound keeps playing. Use a new name
+- Measure a fight before changing its numbers: blocks against the troll never counted, and no one had noticed
+
+Browser version:
 - Files share one scope: a function name used twice silently replaces the first. Check the files joined together with `node --check`.
 - Every creature runs in a context (`inC(C, fn)`); `CX`, `tr`, `PARTS` mean "the current one".
 - `loop()` catches errors so one mistake never stops the game. Look in the browser console.
 - Sounds: play voices at an unchanged speed, or the pitch drifts.
 
 ## Known limits
-The browser version keeps the old troll. Meat and leather have no use yet. Gathered logs cannot be used for building yet. Fights were balanced mostly by automatic players.
+Fights were balanced mostly by automatic players. The browser version keeps the old troll, the softer bones and the old sounds; there meat and leather have no use, and gathered logs cannot be used for building.
 
 ## Plan
-1. Small Godot test: walk in the forest, chop one tree, fight one man, in new light. Compare with this version.
-2. If it feels better, bring systems over one at a time. This version stays as the reference.
+1. Done: the Godot version is the game now. The browser version stays as the reference.
+2. Bring over what is still missing (see Next), one system at a time.
 3. Then ghost plans, day and night, waves, bases under attack, leaders and artifacts.

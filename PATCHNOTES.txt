@@ -1,0 +1,264 @@
+HERMITAGE - PATCH NOTES
+Oldest first, newest at the bottom.
+
+The browser version came first. Its history was never written down, so these
+notes start where the game moved to Godot. Everything below is the Godot version.
+
+
+==============================================================================
+#1 - 31 December 2026 - The move to Godot
+==============================================================================
+NEW
+- Physics, building and combat brought over from the browser version, with all
+  8 ready-made machines
+- Men and the troll, armour, guards, kicks, throwing, lost limbs
+- Blades have to touch the body to hurt it
+- New animations: feet stay planted, blows push the body around
+
+
+==============================================================================
+#2 - 31 December 2026 - First fixes
+==============================================================================
+NEW
+- Sliders for strength, endurance and will, up to 20 times normal
+- Broken beams fly sharp end first and pierce
+CHANGED
+- Hold G to charge a throw with weapons too, not only logs and stones
+FIXED
+- Bodies were see-through (they were inside out)
+- Wounds could not be seen
+- Dragging heavy things ignored your strength
+
+
+==============================================================================
+#3 - 31 December 2026 - Building and breaking
+==============================================================================
+NEW
+- Move, resize and rotate tools, selecting several parts, mirror, copy, undo,
+  flat views, saving machines, "Show movement"
+- Gears of different sizes mesh and stack, so you can change the torque
+- Every kind of building part can break, ropes, chains and levers included
+- X-ray view (V) and optional slow motion after heavy hits
+CHANGED
+- You bend down for low blows
+- Panels look like those of the browser version
+
+
+==============================================================================
+#4 - 31 December 2026 - Steps, rocks and wood
+==============================================================================
+NEW
+- Thrown spears, axes, swords and knives stick in wood. E pulls them out
+CHANGED
+- Much quieter footsteps
+- Wood sounds like wood when it is hit
+FIXED
+- Big rocks got stuck in your face instead of flying
+
+
+==============================================================================
+#5 - 31 December 2026 - Light and weather
+==============================================================================
+NEW
+- Pixelation slider
+- Light: grey day, dusk, night, eclipse
+- Weather: mist, rain, storm, snow, falling ash
+- Ink look, creeping mist, campfire, lantern (L), puddles
+- Graves, skulls, crows and a ruined keep (switched off again in #6)
+FIXED
+- Broken chains drew endless lines and made the game lag
+
+
+==============================================================================
+#6 - 31 December 2026 - Blood, faces and lag
+==============================================================================
+NEW
+- Bright day and clear sky
+- Blood splats that dry, pools under bodies, blood on weapons and on your face
+- Painted faces that blink, get angry, scream and go slack
+CHANGED
+- Blunt hits are a dull smack and no longer sound like a trampoline
+- Smoother walking, running, blows and falls
+REMOVED
+- The signs of the dead (graves, skulls, crows, ruined keep)
+FIXED
+- Lag after 4 or 5 dead enemies
+
+
+==============================================================================
+#7 - 31 December 2026 - Gore and speed
+==============================================================================
+NEW
+- Heads and torsos burst open, cut limbs show meat and bone
+- Pick up and throw body parts, drag whole corpses
+- Weapons break in two and the pieces still work. Shields fall to pieces
+- FPS counter in the top corner
+CHANGED
+- Physics rewritten in C++: far faster with wrecks and many bodies
+- Heavier blows, and deep cuts hold the blade for a moment
+- Pixelation starts at 2
+- Up to 10 corpses stay instead of 4
+
+
+==============================================================================
+#8 - 31 December 2026 - Wounds with a real shape
+==============================================================================
+NEW
+- Deep cuts open the body, skulls cave in, chests get pushed in
+- Plate and helmets bend
+- Light scratches and bruises stay painted on
+
+
+==============================================================================
+#9 - 31 December 2026 - Fluid movement and combat
+==============================================================================
+NEW
+- Blows chain into each other, for enemies too
+- A click that comes a little early is remembered
+CHANGED
+- Starting, stopping, turning, jumping and landing flow into each other
+- Hips, shoulders, arm and blade strike one after the other
+- Broken arms hang like a dead weight
+FIXED
+- Dummies fought back after being hit
+
+
+==============================================================================
+#10 - 31 December 2026 - Weapons as real objects
+==============================================================================
+NEW
+- Weapons and shields have weight, and their true speed decides the damage
+- Swords can clash, and enemies can hit each other
+- Hold right click and the shield follows the mouse. Pushing it into a blow, or
+  raising it at the last moment, is a perfect block
+REMOVED
+- The block indicator and the arrow that showed where a blow comes from
+
+
+==============================================================================
+#11 - 31 December 2026 - Attacks with the whole arm
+==============================================================================
+CHANGED
+- Cuts swing in a wide arc and land with the arm stretched out, for everyone
+- Longer reach
+- Running arms bend and pump. No more freezing after a run
+
+
+==============================================================================
+#12 - 1 January 2027 - The valley and its king
+==============================================================================
+NEW
+- A generated valley with hills, a path, a stream, a ruin and a troll's den
+- The king's camp: a stake wall, guards and the king. Killing him breaks their
+  hold on the valley
+- Enemies see, hear, call for help, search, flee and beg. Ctrl sneaks
+- Broken bones last: splint them (J) and sleep by a fire (N)
+- Chests with bandages, splints and armour
+- The troll swings a tree trunk, grabs and throws you, hurls boulders and
+  breaks through walls
+
+
+==============================================================================
+#13 - 1 January 2027 - Sharper guards
+==============================================================================
+CHANGED
+- Your own footsteps are about twice as loud
+- Hills, and wide things you built, hide you from guards
+FIXED
+- Most guards missed a shout for help
+- A sword thrown into a guard's back did not alert him
+- Arms could twist through the body and behind the back
+
+
+==============================================================================
+#14 - 1 January 2027 - Wheels and fire
+==============================================================================
+NEW
+- Wheels: carts roll, can be pushed (C), ridden and cranked
+- Ready-made: Cart, Crank wagon, Ram on wheels
+- Trees stop carts
+- Fire spreads through wood, and burning buildings collapse
+- People burn, scream, run for water or roll on the ground
+- Torches (T), throwing earth (Z), beating out flames (Ctrl). Rain and water put
+  fire out
+- Guards shout and try to put out a burning building
+
+
+==============================================================================
+#15 - 1 January 2027 - The stuck king
+==============================================================================
+FIXED
+- The king got caught on the back fence and on his own throne
+
+
+==============================================================================
+#16 - 1 January 2027 - Axles
+==============================================================================
+NEW
+- Axles carry rotation from gears to wheels, through any beam or wall
+- Ready-made: Geared wagon
+- Crank speed slider, 1 to 20 times, for testing
+
+
+==============================================================================
+#17 - 1 January 2027 - Belt and shield
+==============================================================================
+NEW
+- Shift+X drops the shield, Shift+G throws it
+- R puts the weapon on your belt or back and draws it again
+
+
+==============================================================================
+#18 - 1 January 2027 - Throws up close
+==============================================================================
+FIXED
+- Thrown weapons passed through anyone right in front of you
+- The weight of the shield was counted twice
+
+
+==============================================================================
+#19 - 1 January 2027 - The new troll
+==============================================================================
+NEW
+- The troll has its own model and painted skin. Wounds, burns and lost limbs
+  show on it
+
+
+==============================================================================
+#20 - 1 January 2027 - The new men
+==============================================================================
+NEW
+- New body and six heads for the men. Everyone gets a random head, hair, beard,
+  skin tone and clothes
+- You always have the scarred head
+CHANGED
+- Armour, belt, boots and cloak fitted to the new body
+
+
+==============================================================================
+#21 - 1 January 2027 - Recorded voices
+==============================================================================
+NEW
+- 82 recorded sounds: grunts, screams, whimpers, gurgles, chops, tearing flesh
+- Their own screams for burning and for losing a limb
+- Straining when you lift something heavy, and a breath when you let go
+CHANGED
+- Each man keeps one voice and one pitch. A worse cry cuts off a smaller one
+- The troll keeps its old sounds, but chokes with a deep gurgle
+
+
+==============================================================================
+#22 - 1 January 2027 - Bones, throats and a stronger troll
+==============================================================================
+NEW
+- Sword and axe cuts across the neck open the throat, and often stop at the bone
+- The knife can slash, and it cuts throats too
+- The troll hunts whoever is nearest, men too, and they fight back
+- Blocking the troll throws you back 2 to 3 metres and tires you out
+CHANGED
+- Bones are about 1.7 times as hard to break or cut through, yours too
+- Troll: twice the blood, much harder hide, wounds that slowly close, and about
+  40% harder blows. Cuts only reach its flesh, stabs go deeper
+FIXED
+- A raised guard almost never counted against the troll
+- Some of the troll's sweeps passed through people close to it

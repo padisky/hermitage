@@ -42,8 +42,15 @@ func _same(a: Dictionary, b: Dictionary, what: String) -> void:
 func _strikes() -> void:
 	var d = _load("strike.json")
 	var b0 := bad
+	# the browser version has softer bones and a softer troll, and there a cut across the neck misses the throat
+	var ours := [R.bone, R.keen, R.hide]
+	R.bone = 1.0
+	R.keen = 1.0
+	R.hide = 1.8e6
 	for c in d.man:
-		var w: Dictionary = (R.STAB if c.k == "stab" else R.WEAPONS[c.k]).w.duplicate()
+		var w: Dictionary = (R.STAB if c.k == "stab" else R.JAB if c.k == "knife" else R.WEAPONS[c.k]).w.duplicate()
+		if w.has("edge") and c.at != null and R.on_neck(c.part, w.get("at", Vector3(c.at.x, c.at.y, c.at.z))):
+			continue
 		w.M = 84.0
 		w.tough = .035
 		if c.at != null:
@@ -57,6 +64,9 @@ func _strikes() -> void:
 		_same(R.strike(c.part, w, c.m, c.v, c.z), c.r, "%s on %s (%s)" % [c.k, c.part, c.arm])
 	for c in d.troll:
 		_same(R.strike(c.part, {R = c.R, sharp = c.sharp, hard = .6}, c.m, c.v, c.z), c.r, "troll %s" % c.part)
+	R.bone = ours[0]
+	R.keen = ours[1]
+	R.hide = ours[2]
 	print("Wounds: %d blows compared, %d differences" % [d.man.size() + d.troll.size(), bad - b0])
 
 

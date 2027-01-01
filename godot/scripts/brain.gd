@@ -84,7 +84,7 @@ static func _man(f: F, you: F, dt: float, d: Vector3, dist: float, all: Array) -
 		return f.fwd() * (-.6 if f.stun > 0.0 else -.2)
 	# he sees your blow coming. How fast and how often he gets it right depends on his skill
 	var m := you.act
-	var coming: bool = m.has("W") and m.t < m.W.hit and f.fwd().dot(d) > 0.0 and dist < m.W.len + 2.1
+	var coming: bool = m.has("W") and m.t < m.W.hit and f.fwd().dot(d) > 0.0 and dist < m.W.get("len", 1.3) + 2.1
 	if coming and (f.arm != "" or not f.shd.is_empty()) and not (a.has("W") and a.t > a.W.wind and not f.open()):
 		if b.get("seen") != m or (m.dir - b.get("seen_dir", Vector3.ZERO)).length() > .7:
 			b.seen = m

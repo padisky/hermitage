@@ -632,6 +632,7 @@ func stop() -> void:
 	if mode != "play":
 		return
 	mode = "build"
+	sfx.quiet()
 	if look.later != "":
 		look.later = ""
 		look.changed(true)
@@ -1190,14 +1191,16 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 	w.M = t.C.M
 	w.tough = t.tough
 	if w.has("edge") and t.kind == "man" and p.n in ["chest", "belly"]:
-		w.max = .085 * minf(2.4, sqrt(f.str))
+		w.max = minf(w.max, .085 * minf(2.4, sqrt(f.str)))
+	elif w.has("edge") and t.kind == "troll": # a cut goes through its hide into the flesh. To get at what lies deeper you have to stab
+		w.max = minf(w.max, .1 * minf(2.4, sqrt(f.str)))
 	if not blow: # a touch only nicks
 		w.max = minf(w.get("max", 1.0), .01 + e * .001)
 	if w.sharp == 0.0:
 		w.blunt = .6 if a.k == "mace" else 1.0
 	var loc: Vector3 = p.b.to_l(pt)
 	var h := t.strike_at(p, pt, w, m, v, loc.z, (p.b.q * Vector3.RIGHT).dot(n) > .2)
-	h.edged = w.has("edge")
+	h.edged = w.has("edge") and not w.get("thin", false) # a knife takes no limbs off
 	t.land(p, null, by, pt, n, m, v, h, {sharp = w.sharp > 0.0, by_hand = true, melee = true, cut = axis if w.has("edge") else Vector3.ZERO})
 	noise(f, 11.0, .25, null, pt)
 	Mind.struck(t, f, self)
@@ -1946,7 +1949,13 @@ func use() -> void:
 		gp = e if b.to_w(e).distance_to(me.pos()) < b.to_w(-e).distance_to(me.pos()) else -e
 	hold = {b = b, how = how, t = 0.0, need = .25 + 1.1 * kg / lift, long = long, gp = gp, max = kg / lift, kg = kg, chain = _chain(b), name = M.name_of(b.pt) if not b.pt.is_empty() else "corpse"}
 	b.held = true
+	if hold.max > HEAVY:
+		me.cry(1, "heave")
 	hud.tip("Too heavy to lift, %d kg. You drag it" % int(kg) if how == "drag" else "%d kg. Hold left click to throw" % maxi(1, int(kg)))
+
+
+## from this part of what you can lift at all, you strain so that it is heard
+const HEAVY := .35
 
 
 func _let_go() -> void:
@@ -1954,6 +1963,8 @@ func _let_go() -> void:
 		return
 	hold.b.held = false
 	hold.b.free_t = sim.time + .35
+	if hold.max > HEAVY and hold.t > .4 and not me.dead and not me.rag:
+		me.cry(1, "letgo")
 	hold = {}
 	charge = 0.0
 	throw_soon = false
@@ -1984,6 +1995,8 @@ func _carry(dt: float) -> void:
 		j.y = minf(j.y, 60.0 * strong * 14.0 * dt * 1.5)
 		sim.vpush(b, q, j)
 		_tired((13.0 if move.length() > .1 else 4.0) * dt)
+		if move.length() > .1 and me.cry_t + 1.2 < sim.time: # every pull costs him
+			me.cry(1, "heave")
 		me.hold_r = g + s * .07
 		me.hold_l = g - s * .07
 	else:

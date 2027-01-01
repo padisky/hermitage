@@ -42,7 +42,7 @@ class Part:
 	var smashed := 0
 	var splint: Node3D = null ## sticks bound round a broken limb: it holds again, but not like before
 	var mend := 0 ## how many nights the bone has had to grow together
-	var crk := 0
+	var crk := 0.0 ## how far its bone is cut or cracked through. At 1 it breaks
 	var dmg := 0.0
 	var holes: Array[Dictionary] = []
 	var cool := 0.0:
@@ -83,7 +83,7 @@ const MAN := {
 		shin = ["thigh", Vector3(0, -.23, 0), Vector3(.065, .25, .065), 4.0]},
 }
 const TROLL := {
-	M = 1100.0, shove = 4200.0, blood = 60.0, fatal = 34.0, floor = 14.0, E = 6000.0, D = .4, knock = 1.05, min = 180.0, tough = 1.0,
+	M = 1100.0, shove = 4200.0, blood = 120.0, fatal = 60.0, floor = 24.0, E = 9000.0, D = .4, knock = 1.05, min = 180.0, tough = 1.0,
 	hip = 1.45, spine = Vector3(0, .75, 0), neck = Vector3(.38, .98, 0), sh = Vector3(.08, .72, .82), arm = .85, fore = .92,
 	leg = Vector3(0, -.05, .34), thigh = .68, shin = .58, ankle = .13, wide = .36, size = 2.1,
 	parts = {
@@ -158,7 +158,15 @@ var lain := 0.0
 var frozen := false
 var mute := false
 var cry_t := 0.0
-var cry_l := 0
+var cry_l := 0.0
+var cry_s := 0.0 ## until then nothing smaller interrupts it
+var moan_t := 0.0
+## the cries of a man: how bad it is, how loud, how long nothing smaller interrupts it, how long his mouth stays open
+const CRY := {
+	man_grunt = [0.0, .45, .25, .15], man_whimper = [.2, .9, .2, 0.0], man_heave = [.6, .6, .3, 0.0], man_letgo = [.6, .7, .15, .4],
+	man_gurgle = [1.0, .8, .6, 9.0], man_hurt = [2.0, .75, .35, .35], man_hurtbad = [2.5, .95, .7, 1.2],
+	man_scream = [3.0, 1.0, 1.8, 9.0], man_fire = [3.2, 1.05, 2.5, 9.0], man_limb = [3.5, 1.1, 2.5, 9.0], man_dying = [4.0, 1.0, 9.0, 1.2],
+}
 var pitch := 1.0
 # fighting
 var arm := ""
@@ -175,6 +183,7 @@ var act := {}
 var guard := {}
 var st := 100.0
 var stun := 0.0
+var shoved := 0.0 ## so long he slides back and cannot stand against it
 var rip := 0.0
 var kick := 0.0
 var aim := Vector3.ZERO
@@ -575,6 +584,8 @@ func sever(n: String, v: Vector3) -> void:
 	if p.loose:
 		return
 	var l := _below(p)
+	if P.head in l:
+		_silence(.03)
 	for q in l:
 		free_part(q, v)
 	if p.j2:
@@ -760,7 +771,10 @@ func pass_out(text: String, sec: float) -> void:
 	if dead or crip:
 		return
 	if out <= 0.0:
-		cry(2)
+		if cry_l < 3.0 or cry_t < sim.time:
+			cry(2)
+		else: # a scream breaks off
+			_silence(.35)
 	if not rag:
 		limp(root.v)
 	up = 0.0
@@ -781,6 +795,8 @@ func vitals(dt: float) -> void:
 	soaked = 1.0 if sim.hills and y < -.3 and duck > .5 else maxf(0.0, soaked - dt * .03)
 	if dead:
 		return
+	if kind == "man":
+		_moan(dt)
 	pain += (sore - pain) * dt * .045
 	hurt = maxf(0.0, hurt - dt * .012)
 	var left: float = (blood - C.fatal) / (C.blood - C.fatal)
@@ -832,8 +848,7 @@ func bleed_out(dt: float) -> void:
 	if bleed > 0.0 and blood > C.floor:
 		var k := .32 if kind == "man" else 1.0
 		blood -= bleed * dt * k
-		if kind == "man":
-			bleed *= exp(-dt * .025)
+		bleed *= exp(-dt * (.025 if kind == "man" else .03))
 		_run(dt, minf(2.0, bleed / R.BLEED * (5.0 if kind == "man" else 1.0)))
 	if not dead and blood < C.fatal:
 		dead = true
@@ -896,19 +911,66 @@ func wake() -> void:
 			b.rest()
 
 
-func cry(lvl: int) -> void:
+## what: a cry of its own instead of the usual one for this level, see CRY
+func cry(lvl: int, what := "") -> void:
+	if kind == "man":
+		return _cry_man(lvl, what)
 	if mute or P.head.gone or P.head.loose or (out > 0.0 and lvl < 4) or (cry_t > sim.time and lvl <= cry_l):
 		return
-	var l: Array = [["trollgrunt"], ["trollgrunt"], ["trollhurt"], ["roar"], ["trolldie"]][lvl] if kind == "troll" else \
-		[["grunt"], ["heave", "grunt"], ["hurt", "hurt2", "hurt3"], ["scream", "scream2", "scream3"], ["dying", "dying2"]][lvl]
+	var l: Array = [["trollgrunt"], ["trollgrunt"], ["trollhurt"], ["roar"], ["trolldie"]][lvl]
 	if dying > 2.5 and lvl > 0:
-		l = ["gurgle"]
+		l = ["man_gurgle"]
 	cry_l = lvl
 	cry_t = sim.time + [.25, .5, .7, 1.6, 9.0][lvl]
 	mouth_t = sim.time + [.15, .3, .6, 1.4, 1.2][lvl]
-	g.sfx.play(l.pick_random(), [.4, .55, .75, 1.0, .9][lvl] * (1.35 if kind == "troll" else 1.0), P.head.tf.origin, pitch)
+	g.sfx.play(l.pick_random(), [.4, .55, .75, 1.0, .9][lvl] * 1.35, P.head.tf.origin, pitch * (.6 if l[0] == "man_gurgle" else 1.0))
 	if lvl == 4:
 		mute = true
+
+
+func _cry_man(lvl: int, what: String) -> void:
+	if mute or P.head.gone or P.head.loose or (out > 0.0 and lvl < 4):
+		return
+	var k: String = "man_" + (what if what != "" else ["grunt", "grunt", "hurt", "scream", "dying"][lvl])
+	if dying > 2.5 and lvl > 0: # his throat is open, or his lungs are burnt
+		k = "man_gurgle"
+	var q: Array = CRY[k]
+	if lvl < 4 and cry_t > sim.time:
+		# a small cry waits for a worse one, and a long one is not begun anew
+		if q[0] < cry_l and (q[0] < 1.0 or cry_s > sim.time) or q[0] == cry_l and (q[0] >= 3.0 or cry_s > sim.time):
+			return
+	cry_l = q[0]
+	var n: float = g.sfx.voice(self, k, q[1], pitch)
+	cry_t = sim.time + n
+	cry_s = sim.time + minf(n, q[2])
+	mouth_t = sim.time + minf(n, q[3])
+	moan_t = n + randf_range(1.5, 4.0)
+	if lvl == 4:
+		mute = true
+
+
+func _silence(sec := .1) -> void:
+	g.sfx.hush(self, sec)
+	cry_t = 0.0
+	cry_s = 0.0
+	mouth_t = minf(mouth_t, sim.time)
+
+
+## whoever is badly hurt whimpers between his cries, and chokes when his throat is open
+func _moan(dt: float) -> void:
+	moan_t -= dt
+	if moan_t > 0.0:
+		return
+	moan_t = .6
+	if out > 0.0 or crip or act.has("W") or not flames.is_empty():
+		return
+	if dying > 2.5:
+		cry(1)
+		moan_t = minf(moan_t, 1.8)
+	elif pain > grit() * (.5 if not me else .7) or crawl:
+		cry(0, "whimper")
+		if me:
+			moan_t += 4.0
 
 
 # ---------------------------------------------------------------- armour, weapons
@@ -1215,8 +1277,11 @@ func _hit_sound(p: Part, pt: Vector3, h: Dictionary) -> void:
 		g.sfx.play("bonebig" if h.E0 > (3200.0 if troll else 230.0) else "bone", minf(1.35, .8 + h.E0 / 500.0), pt, r)
 	elif crk:
 		g.sfx.play("bone", .5, pt, r * 1.2)
+	var edged: bool = h.get("edged", false)
+	if edged and (h.severed or brk): # through the bone, like a cleaver
+		g.sfx.play("hack", 1.5 if h.severed else 1.1, pt, r * randf_range(.9, 1.1))
 	if h.severed:
-		g.sfx.play("gore", 1.1, pt, 1.15 * r)
+		_tear(pt, r)
 	if h.bleed > .2:
 		g.sfx.play("gush", minf(1.1, .55 + h.bleed), pt, r)
 
@@ -1242,12 +1307,14 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	var broken := false
 	for q in h.out:
 		if q.q.bone and q.q.brk < 1e6 and q.state == "cracked":
-			if p.crk > 0:
+			p.crk += clampf(q.f, .2, .8) if h.get("edged", false) or q.f > 0.0 else .5
+			if p.crk >= 1.0:
 				q.state = "broken"
 				q.f = 1.0
-			p.crk += 1
+				if q.n == "Neck bone" and h.get("edged", false): # the second cut finishes what the first began
+					p.crk = 2.0
 		broken = broken or (q.q.bone and q.state == "broken")
-	if p.crk > 2 and h.get("edged", false) and p.limb and man and not h.severed:
+	if p.crk >= 1.7 and h.get("edged", false) and p.limb and man and not h.severed:
 		h.severed = true
 		for q in h.out:
 			q.f = 1.0
@@ -1343,10 +1410,13 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 		through = true
 		_ignore_all(a)
 	if h.severed or broken and h.E0 > 60.0 or h.pierced and h.depth > C.D * .9:
-		cry(3)
+		cry(3, "limb" if h.severed and man else "")
 	elif h.E0 > 25.0 or h.pierced:
-		cry(2)
+		cry(2, "hurtbad" if man and (h.E0 > 60.0 or h.pierced and h.depth > C.D * .35) else "")
 	if end != "":
+		if man and p.n == "head": # no last moan from a split skull
+			_silence(.06)
+			mute = true
 		finish(end)
 	return through
 
@@ -1431,10 +1501,17 @@ func _injure(p: Part, h: Dictionary, state: Dictionary, broken: bool) -> bool:
 	return down
 
 
+## the last flesh rips, a moment after the blow
+func _tear(at: Vector3, r: float) -> void:
+	var sfx = g.sfx
+	var v := r * randf_range(.9, 1.1)
+	g.get_tree().create_timer(.07).timeout.connect(func(): sfx.play("tear", 1.5, at, v))
+
+
 ## far too much for flesh and bone: the part bursts
 func burst(p: Part, n: Vector3, what: String) -> void:
 	var man := kind == "man"
-	g.sfx.play("gore", 1.25, p.tf.origin, 1.0 if man else .65)
+	_tear(p.tf.origin, .92 if man else .6)
 	g.fx.spray(p.b.p, 90, 3.6 if man else 5.5, n)
 	g.fx.pool(p.b.p, .5 if man else 1.2)
 	p.smashed = 9
@@ -1447,6 +1524,7 @@ func burst(p: Part, n: Vector3, what: String) -> void:
 	if not rag and not p.limb:
 		limp(Vector3(root.v.x, -.5, root.v.z))
 	if p.n == "head":
+		_silence(.03)
 		mute = true
 		p.loose = true
 		p.gone = true
@@ -1488,6 +1566,7 @@ func burst(p: Part, n: Vector3, what: String) -> void:
 		if not p.dyn:
 			dangle(p)
 		_hurts(55.0)
+		cry(3, "limb" if man else "")
 		bleed += .35 if man else .9
 		if not arm_:
 			crawl = true
@@ -2130,6 +2209,7 @@ func step(dt: float, go: Vector3) -> void:
 	if act.has("W"):
 		_blow_time(dt)
 	stun = maxf(0.0, stun - dt)
+	shoved = maxf(0.0, shoved - dt)
 	kick = maxf(0.0, kick - dt)
 	if rag:
 		_lie(dt)
@@ -2182,10 +2262,12 @@ func step(dt: float, go: Vector3) -> void:
 		root.p.z = clampf(root.p.z, pit.z0 + .3, pit.z1 - .3)
 	if act.has("grip"): # nobody walks off with his blade in somebody
 		go *= .25
+	if shoved > 0.0:
+		go = Vector3.ZERO
 	root.goal = go
-	root.force = C.shove * (1.0 - .4 * hurt)
+	root.force = C.shove * (1.0 - .4 * hurt) * (.15 if shoved > 0.0 else 1.0)
 	if ground: # quick at first, then softer: nobody starts or stops at once
-		root.v += (go - root.v) * (1.0 - exp(-dt * (11.0 if me else 7.5 if kind == "man" else 2.6)))
+		root.v += (go - root.v) * (1.0 - exp(-dt * (1.6 if shoved > 0.0 else 11.0 if me else 7.5 if kind == "man" else 2.6)))
 		root.v = root.v.move_toward(go, 2.0 * dt)
 	root.p.y = y
 	gait += ((1.0 if goes > .25 else 0.0) - gait) * minf(1.0, dt * 8.0)

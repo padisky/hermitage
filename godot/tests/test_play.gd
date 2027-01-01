@@ -731,7 +731,7 @@ func _flow() -> void:
 ## dents and cuts with a real shape: the fast version and the script version must agree, and no surface may tear
 func _carve() -> void:
 	const Mo := preload("res://scripts/models.gd")
-	var head: Mesh = Mo.loft(Mo.SHAPE.chest, 16)
+	var head: Mesh = Mo.loft([[-.235, .092, .135, 0], [-.16, .1, .142, .004], [-.06, .118, .168, .012], [.04, .13, .19, .014], [.11, .13, .212, .006], [.165, .108, .215, -.006], [.205, .078, .13, -.014], [.235, .056, .07, -.02], [.25, .05, .06, -.022]], 16)
 	for cut in [false, true]:
 		var w := {tf = Transform3D(Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)), Vector3(.125, .02, 0)), L = .08, W = .015 if cut else .07, D = .025, back = .1, lip = .004, rough = .4, sd = 2.0, cut = cut, inner = true, bone = true}
 		var r := []

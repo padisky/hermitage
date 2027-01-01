@@ -16,6 +16,12 @@ const CLUB := 1.9
 static func start(f, k: String) -> void:
 	f.start_blow(k, Vector3(0, 1, 0), MOVES[k].duplicate())
 	f.act.way = 1.0 if randf() < .6 else -1.0
+	if k == "sweep" and f.brain.get("prey"): # the bare arm reaches further backhand, the club misses who stands close that way
+		var near: float = ((f.brain.prey.pos() - f.pos()) * Vector3(1, 0, 1)).length()
+		if not club(f) and near > 1.7:
+			f.act.way = -1.0
+		elif club(f) and near < 1.8:
+			f.act.way = 1.0
 	f.act.hit_ = []
 	if k != "slam":
 		f.cry(1)
@@ -197,14 +203,19 @@ static func _others(g, f) -> Array:
 static func strike(g, f, t, part: String, e: float, d: Vector3, throw_: Vector3, what: String) -> bool:
 	var low: bool = t.rag or t.crawl
 	var to: Vector3 = t.P[part].tf.origin
-	if not low and t.covered(t.pos() - d * 1.1 + Vector3(0, 1.6, 0), to, .22):
-		var held: bool = not t.guard.is_empty()
+	# an arm like a tree finds every guard that is turned towards it
+	var held: bool = not t.guard.is_empty() and t.fwd().dot(((f.pos() - t.pos()) * Vector3(1, 0, 1)).normalized()) > .35
+	if not low and (held or t.covered(t.pos() - d * 1.1 + Vector3(0, 1.6, 0), to, .22)):
 		t.soak(e * .6, {k = "fist"}, {parry = false, shield = not t.shd.is_empty(), up = held}, t.pos() + Vector3(0, 1.3, 0) - d * .4)
-		if held and t.st > 0.0:
+		if held: # no man holds out against this for long
+			t.st = maxf(0.0, t.st - 18.0 / t.str)
+			t._hurts(5.0)
+		if held and t.st > 0.0 and not t.guard.is_empty():
 			if t == g.me:
 				g.say("You catch the troll's %s and are thrown back." % what)
-			t.root.v += d * 6.0
-			t.stun = .5
+			t.root.v = d * (6.5 + e * .0016) / maxf(.6, pow(t.str, .3)) # even the best guard does not hold him in his place
+			t.shoved = .5
+			t.stun = .75
 			return false
 		e *= .5
 		part = "forearm_" + ("L" if t.hand_side > 0 else "R")
@@ -236,7 +247,7 @@ static func _slam(g, f, a: Dictionary) -> void:
 			continue
 		d.y = 0.0
 		d = d.normalized()
-		var e := 620.0 + randf() * (1500.0 if t.rag or t.crawl else 700.0)
+		var e := 880.0 + randf() * (2100.0 if t.rag or t.crawl else 980.0)
 		strike(g, f, t, f.R.draws([["chest", 5], ["belly", 2], ["upperarm_L", 1.2], ["upperarm_R", 1.2], ["head", 1.2]]), e, d, d * 5.0 + Vector3(0, 2.6, 0), "fist")
 
 
@@ -266,7 +277,7 @@ static func _sweep(g, f, a: Dictionary) -> void:
 		if best.is_empty():
 			continue
 		a.hit_.append(t)
-		var e := (560.0 + randf() * 620.0) * (1.35 if has else 1.0)
+		var e := (780.0 + randf() * 870.0) * (1.35 if has else 1.0)
 		if best.n in ["head", "chest", "belly", "upperarm_L", "upperarm_R"]:
 			best.n = f.R.draws([["chest", 5], ["upperarm_L" if a.way < 0.0 else "upperarm_R", 3], ["belly", 1.5], ["head", 1]])
 		if strike(g, f, t, best.n, e, side, side * 6.5 + Vector3(0, 2.4, 0), "club" if has else "arm"):

@@ -26,6 +26,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/look.gd | light, sky, weather, pixels, ink. `HOURS` and `SKIES` at the top hold all colours and strengths; `set_` the switches. Your own settings are kept in `user://look.cfg` |
 | tools/cut_troll.py, cut_men.py, cutter.py, build_model.gd | cut the troll out of TrollTexture.fbx, and the body and six heads of the men out of BodyTexture.fbx and HeadTextures.fbx (needs Blender), and write models/troll.res and men.res. Hair and beards are grown by cut_men.py. How to run them stands at the top of each. `SHAPE` in models.gd is the outline of the cut body: clothes and armour follow it |
 | tools/make_sounds.py | makes the footsteps, the blows on flesh, wood and dull metal, rain, thunder and fire. `MY_STEPS` and `STEPS` in game.gd are how loud your own steps and those of others are |
+| tools/cut_voices.py | cuts the recordings in ../Sounds into single cries, chops and tears (man_*, hack, tear), needs Blender. Seconds and loudness stand at its top |
 | tools/make_fire_sounds.py | wood that catches, bursting knots, burning flesh, earth, the roar of a big fire |
 
 Tests (use the `_console` program):
@@ -38,6 +39,7 @@ Tests (use the `_console` program):
 - `--path godot --script res://tests/shots.gd -- <folder>`: takes pictures
 - `--path godot --script res://tests/shots_close.gd -- <folder>`: wounds up close, and a check that no surface is inside out
 - `--headless --path godot --script res://tests/hands.gd`: drop and throw the shield, put the weapon away and draw it. Names: drop throw close sheath
+- `--headless --path godot --script res://tests/voices.gd`: which cry comes when
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
 - `--path godot --script res://tests/shots_fire.gd -- <folder>`: pictures of fire, needs a window
@@ -54,6 +56,7 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - Parts of the camp have `camp = true` and ids from 5000. They are never saved with your machine and cannot be selected.
 - People in the valley appear when you come within 88 m (`_arrive()` in game.gd). Those with `brain.home` think with mind.gd; those called with 1 and 2 only fight. What makes a noise calls `noise()`.
 - Wounds last: a limb that `hang`s is useless until `splint()` in fighter.gd. Splinted it works, weakly; two sleeps by a fire heal it. `sleep()` in game.gd does the rest: time of day, blood, pain, and everybody goes back to his place.
+- `bone`, `keen` and `hide` in rules.gd say how tough bones and the hide of the troll are. test_physics.gd sets them back to the browser version before it compares. `_target()` in mind.gd picks whom a called troll or man fights.
 - The troll's moves are in `MOVES` in troll.gd. Its arm and club are traced as they are drawn, so you can duck under a sweep. A sweep also breaks walls and machines. What it throws must not have `thrown` set, or it would spare you.
 - Graves, dead trees, skulls, crows and the ruined keep are switched off: `SIGNS` at the top of land.gd brings them back.
 - Faces are painted by a shader, `face()` in models.gd. `_mimic()` in fighter.gd moves them: blinking, anger, screaming, dead eyes.

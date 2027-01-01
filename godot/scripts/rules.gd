@@ -23,7 +23,7 @@ const REACH_FIST := .1
 ## j: what an ordinary person puts into one blow. wind, hit, dur: seconds
 const WEAPONS := {
 	fist = {j = 55.0, kg = 4.0, len = .1, wind = .1, hit = .2, dur = .44, cost = 5.0, cut = false, stab = true, w = {R = .04, sharp = 0.0, hard = .5}},
-	knife = {j = 65.0, kg = .3, len = .34, wind = .11, hit = .2, dur = .4, cost = 2.5, cut = false, stab = true, w = {R = .013, sharp = .95, hard = 1.0, cut = .05, thin = true, max = .2}},
+	knife = {j = 50.0, kg = .3, len = .34, wind = .13, hit = .23, dur = .43, cost = 2.5, cut = true, stab = true, w = {R = .013, sharp = .95, hard = 1.0, edge = .07, wedge = .05, t0 = .001, cut = .09, thin = true, max = .05}},
 	sword = {j = 135.0, kg = 1.2, len = .95, wind = .21, hit = .35, dur = .65, cost = 5.0, cut = true, stab = true, w = {R = .05, sharp = .95, hard = 1.0, edge = .12, wedge = .05, t0 = .0015, cut = .13, max = .2}},
 	axe = {j = 140.0, kg = .9, len = .55, wind = .26, hit = .42, dur = .78, cost = 5.5, cut = true, stab = false, w = {R = .05, sharp = .95, hard = 1.0, edge = .1, cut = .11, max = .14}},
 	mace = {j = 165.0, kg = 1.7, len = .68, wind = .31, hit = .49, dur = .91, cost = 7.5, cut = true, stab = false, w = {R = .032, sharp = 0.0, hard = 1.0, max = .1}},
@@ -31,6 +31,8 @@ const WEAPONS := {
 	spear = {j = 120.0, kg = 1.3, len = 1.9, wind = .19, hit = .3, dur = .6, cost = 5.0, cut = false, stab = true, w = {R = .022, sharp = .95, hard = 1.0, cut = .07, thin = true, max = .5}},
 }
 const STAB := {j = 120.0, kg = 1.2, len = .95, wind = .19, hit = .3, dur = .6, cost = 5.0, cut = true, stab = true, w = {R = .02, sharp = .95, hard = 1.0, cut = .07, thin = true, max = .4}}
+const JAB := {j = 65.0, kg = .3, len = .34, wind = .11, hit = .2, dur = .4, cost = 2.5, cut = true, stab = true, w = {R = .013, sharp = .95, hard = 1.0, cut = .05, thin = true, max = .2}}
+const THRUST := {sword = STAB, knife = JAB} ## what both cuts and stabs, when it stabs
 const ARMJ := {spear = 900.0, axe = 2600.0, sword = 6500.0, knife = 4500.0, mace = 5500.0, stick = 420.0, torch = 700.0}
 ## the wood of each handle
 const SHAFT := {spear = 0xa07a4a, axe = 0x9a6f40, mace = 0x5a4030, torch = 0x6b4c2e}
@@ -42,7 +44,7 @@ static var _arms := {}
 static func weapon(k: String, cut := Vector2(0, 1), thrust := false) -> Dictionary:
 	if k == "":
 		k = "fist"
-	var w0: Dictionary = WEAPONS.spear if k == "stick" else STAB if thrust and k == "sword" else WEAPONS[k]
+	var w0: Dictionary = WEAPONS.spear if k == "stick" else THRUST[k] if thrust and THRUST.has(k) else WEAPONS[k]
 	if k != "stick" and cut == Vector2(0, 1):
 		return w0
 	var id := [k, cut, thrust]
@@ -175,12 +177,23 @@ static func covers(slot: String, kind: String, part: String, l: Vector3) -> Stri
 
 # ---------------------------------------------------------------- the body in layers
 
+static var bone := 1.7 ## how much more a bone stands than flesh and real bone would: a blade often stops at it
+static var keen := 1.5 ## an edge that is stopped in a bone does not snap it as easily as a club does
+
 static func _l(n: String, t: float, res: float, bleed := 0.0, brk := 0.0) -> Dictionary:
 	return {n = n, t = t, res = res, bleed = bleed, bone = brk > 0.0, brk = brk, arm = false}
 
 
-static func _neck(z: float) -> Array:
+## a cut that lands under the jaw or just above the collarbones goes across the neck
+static func on_neck(part: String, at: Vector3) -> bool:
+	return at.y < -.118 or at.y < -.08 and at.x < .04 if part == "head" else part == "chest" and (at.y > .185 or at.y > .165 and absf(at.z) < .08)
+
+
+## edge: a blade that is drawn across it. It is wider than the neck, so it opens the artery and the throat
+static func _neck(z: float, edge := false) -> Array:
 	var a := [_l("Skin", .004, 1.4e6)]
+	if edge:
+		return a + [_l("Muscle", .008, 6e5, .1), _l("Neck artery", .008, 3e5, 1.0), _l("Throat", .02, 3e5, .7), _l("Neck bone", .03, 8e6, 0, 230), _l("Back of the neck", .02, 6e5, .1)]
 	if absf(z) > .018:
 		a += [_l("Muscle", .012, 6e5, .1), _l("Neck artery", .012, 3e5, 2.6)]
 	else:
@@ -189,7 +202,7 @@ static func _neck(z: float) -> Array:
 
 
 ## a human: the same kind of layers as a troll, only much thinner. at: where it landed, or null
-static func thin_layers(part: String, z: float, at) -> Array:
+static func thin_layers(part: String, z: float, at, edge := false) -> Array:
 	var c := absf(z) < .03
 	var x: float = at.x if at != null else .09
 	var y: float = at.y if at != null else 0.0
@@ -197,16 +210,16 @@ static func thin_layers(part: String, z: float, at) -> Array:
 	var s := _l("Skin", .004, 1.4e6)
 	match base(part):
 		"head":
-			if has and y < -.118:
-				return _neck(z)
+			if has and (y < -.118 or edge and on_neck("head", at)):
+				return _neck(z, edge)
 			if has and x > .045 and absf(y - .018) < .02 and absf(z) > .01 and absf(z) < .055:
 				return [s, _l("Eye", .02, 1.5e5, .12), _l("Brain", .12, 2e5, .6), _l("Back of the skull", .008, 1.1e7, 0, 9e9)]
 			if has and x > .03 and y < -.05:
 				return [s, _l("Jaw", .014, 9e6, 0, 80), _l("Throat", .05, 3e5, .6), _l("Neck bone", .03, 8e6, 0, 300)]
 			return [s, _l("Skull", .008, 1.1e7, 0, 95), _l("Brain", .14, 2e5, .6), _l("Back of the skull", .008, 1.1e7, 0, 9e9)]
 		"chest":
-			if has and y > .185:
-				return _neck(z)
+			if has and (y > .185 or edge and on_neck("chest", at)):
+				return _neck(z, edge)
 			var a := [s, _l("Muscle", .02, 6e5, .05), _l("Ribs", .008, 8e6, 0, 115)]
 			if absf(z + .025) < .05 and y > -.07 and y < .1:
 				a.append(_l("Heart", .06, 4e5, 2.5))
@@ -237,27 +250,30 @@ static func thin_layers(part: String, z: float, at) -> Array:
 	return [s, _l("Muscle", .018, 6e5, .1), _l("Forearm bones", .018, 8e6, 0, 90), _l("Back muscle", .015, 6e5, .05)]
 
 
+static var hide := 5.5e6 ## the skin of a troll: four times as tough as that of a man, and ten times as thick
+
+
 static func layers(part: String, z: float, r: float) -> Array:
 	var c := absf(z) < .16 + r * .5
 	match base(part):
 		"head":
-			return [_l("Hide", .02, 1.8e6), _l("Skull", .04, 1.1e7, 0, 2600), _l("Brain", .24, 2e5, 2), _l("Back of the skull", .05, 1.1e7, 0, 9e9)]
+			return [_l("Hide", .02, hide), _l("Skull", .04, 1.1e7, 0, 2600), _l("Brain", .24, 2e5, 2), _l("Back of the skull", .05, 1.1e7, 0, 9e9)]
 		"chest":
-			var a := [_l("Hide", .04, 1.8e6), _l("Muscle", .06, 6e5, .4), _l("Ribs", .02, 8e6, 0, 1900), _l("Lung", .22, 2e5, 2.2)]
+			var a := [_l("Hide", .04, hide), _l("Muscle", .06, 6e5, .4), _l("Ribs", .02, 8e6, 0, 1900), _l("Lung", .22, 2e5, 2.2)]
 			a += [_l("Heart", .13, 4e5, 7), _l("Spine", .1, 9e6, 0, 9e9)] if c else [_l("Lung", .12, 2e5, 1.2)]
 			return a + [_l("Back", .15, 6e5, .4)]
 		"belly":
-			var a := [_l("Hide", .04, 1.8e6), _l("Fat", .12, 3e5, .15), _l("Muscle", .05, 6e5, .5), _l("Guts", .32, 2.5e5, 1.6)]
+			var a := [_l("Hide", .04, hide), _l("Fat", .12, 3e5, .15), _l("Muscle", .05, 6e5, .5), _l("Guts", .32, 2.5e5, 1.6)]
 			if c:
 				a.append(_l("Spine", .1, 9e6, 0, 9e9))
 			return a + [_l("Back", .2, 6e5, .4)]
 		"thigh":
-			return [_l("Hide", .03, 1.8e6), _l("Muscle", .09, 6e5, .6), _l("Thigh bone", .08, 9e6, 0, 3000), _l("Back muscle", .12, 6e5, .5)]
+			return [_l("Hide", .03, hide), _l("Muscle", .09, 6e5, .6), _l("Thigh bone", .08, 9e6, 0, 3000), _l("Back muscle", .12, 6e5, .5)]
 		"shin":
-			return [_l("Hide", .03, 1.8e6), _l("Shin bone", .06, 9e6, 0, 2500), _l("Calf", .1, 6e5, .4)]
+			return [_l("Hide", .03, hide), _l("Shin bone", .06, 9e6, 0, 2500), _l("Calf", .1, 6e5, .4)]
 		"upperarm":
-			return [_l("Hide", .02, 1.8e6), _l("Muscle", .05, 6e5, .5), _l("Arm bone", .05, 8e6, 0, 1500), _l("Back muscle", .05, 6e5, .4)]
-	return [_l("Hide", .02, 1.8e6), _l("Muscle", .04, 6e5, .4), _l("Forearm bones", .05, 8e6, 0, 1300), _l("Back muscle", .04, 6e5, .3)]
+			return [_l("Hide", .02, hide), _l("Muscle", .05, 6e5, .5), _l("Arm bone", .05, 8e6, 0, 1500), _l("Back muscle", .05, 6e5, .4)]
+	return [_l("Hide", .02, hide), _l("Muscle", .04, 6e5, .4), _l("Forearm bones", .05, 8e6, 0, 1300), _l("Back muscle", .04, 6e5, .3)]
 
 
 # ---------------------------------------------------------------- what a blow does
@@ -269,13 +285,18 @@ static func strike(part: String, w: Dictionary, m: float, v: float, z := 0.0, be
 	var hard: float = w.hard
 	var mass: float = w.get("M", 1100.0)
 	var k: float = w.get("tough", 1.0)
-	var lay := thin_layers(part, z, w.get("at")) if k < 1.0 else layers(part, z, r0)
+	var edge: float = w.get("edge", 0.0)
+	var lay := thin_layers(part, z, w.get("at"), edge > 0.0) if k < 1.0 else layers(part, z, r0)
+	for q in lay:
+		if q.bone:
+			q.brk *= bone
+			if q.n != "Ribs": # a blade finds its way between them
+				q.res *= bone * (4.0 if edge > 0.0 and w.get("thin", false) else 1.0) # a knife only scratches them
 	if behind:
 		var skin = lay.pop_front()
 		lay.reverse()
 		lay.push_front(skin)
 	var g = w.get("arm") # armour is one more layer on the outside. What it stops still arrives as a blunt blow
-	var edge: float = w.get("edge", 0.0)
 	if g:
 		var q := _l(g.n, g.t, g.edge if edge > 0.0 else g.point)
 		q.arm = true
@@ -338,7 +359,7 @@ static func strike(part: String, w: Dictionary, m: float, v: float, z := 0.0, be
 		if out[0].f < 1.0:
 			out[0].state = g.mark
 	for o in out:
-		if o.q.bone and o.f < 1.0 and e0 > o.q.brk:
+		if o.q.bone and o.f < 1.0 and e0 > o.q.brk * (keen if edge > 0.0 and pierced else 1.0):
 			o.state = "broken"
 	var hole: float = w.get("cut", minf(r0, r + x * slope))
 	var through := out.all(func(o): return o.f >= 1.0)
