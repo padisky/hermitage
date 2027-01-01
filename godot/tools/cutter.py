@@ -144,8 +144,9 @@ def smooth(a, b, x):
     return x * x * (3 - 2 * x)
 
 
-def shoulder(bm, a, b, top, length, thick):
-    """like bone(), but the shoulder itself stays as it sits on the chest, and only the arm below it turns"""
+def shoulder(bm, a, b, top, length, thick, lo=-.1, hi=.45):
+    """like bone(), but the shoulder itself stays as it sits on the chest, and only the arm below it turns.
+    lo, hi: between these distances from the joint it bends. Before the elbow it has to be done"""
     d = b - a
     u = d.normalized()
     q = d.rotation_difference(Vector((0, -1, 0)))
@@ -153,7 +154,7 @@ def shoulder(bm, a, b, top, length, thick):
     for v in bm.verts:
         r = v.co - a
         t = r.dot(u)
-        w = smooth(-.1, .45, t)
+        w = smooth(lo, hi, t)
         side = r - u * t
         r = side * (1 + (thick - 1) * w) + u * t * (length / d.length if t > 0 else 1)
         p = Quaternion().slerp(q, w)

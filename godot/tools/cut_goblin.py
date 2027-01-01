@@ -113,7 +113,7 @@ for i, s in enumerate((1, -1)):
     holding(a, F)
     u = a.copy()
     cut(u, E, Vector((0, 0, s)), .03)
-    put('upperarm_' + side, u, shoulder(u, S_, E, .1, .2, 1.0))
+    put('upperarm_' + side, u, shoulder(u, S_, E, .1, .2, 1.0, -.06, .14))
     cut(a, E, Vector((0, 0, -s)), .03)
     fist(a)
     put('forearm_' + side, a, bone(a, E, F, .135, .27))
