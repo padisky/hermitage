@@ -443,7 +443,7 @@ func _smash() -> void:
 		var b: S.Body = g.make_loose({k = "log", mat = "Oak", t = 42, sharp = 0, a = [0, 0, 0], b = [3.0, 0, 0]}, Camp.C + Vector3(0, 1.1, 18), Quaternion(Vector3.UP, PI / 2))
 		b.v = Vector3(0, .5, -v)
 		ticks(180)
-		print("trunk of %d kg at %d m/s: %d of %d stakes walls stand" % [b.m, v, _stakes(), n])
+		print("trunk of %d kg at %d m/s: %d of %d stakes walls stand, %d pieces of stakes are missing" % [b.m, v, _stakes(), n, g.mach.live.values().reduce(func(x, l): return x + (l.p.get("gone", {}).size() if l.p.get("stakes", false) else 0), 0)])
 		g.stop()
 
 

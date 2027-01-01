@@ -167,7 +167,7 @@ func _process(dt: float) -> void:
 				o = s.t.b.q * (Vector3.BACK if s.t.l.p.k == "axle" else Vector3.RIGHT) * (randf() - .5) * .6 + Vector3(randf() - .5, .3, randf() - .5) * s.r * 2.0
 			elif s.t.b.bo.size() > 0: # out of its faces, or it would burn unseen inside the wood
 				var h: Vector3 = s.t.b.bh[0]
-				var ax := h.min_axis_index()
+				var ax := 2 if s.t.l.p.k == "wall" else 1 if s.t.l.p.k == "platform" else h.min_axis_index()
 				o = Vector3(randf() - .5, randf() - .5, randf() - .5) * .8
 				o[ax] = (h[ax] + .05) * (1.0 if randf() < .5 else -1.0)
 				o = s.t.b.q * o
@@ -282,6 +282,13 @@ func skin(t) -> void:
 		t.skins.append(mt)
 		_skins.append([t, mt])
 	char_(t)
+
+
+## its picture was made anew
+func again(t) -> void:
+	_skins = _skins.filter(func(x): return x[0] != t)
+	t.skins.clear()
+	skin(t)
 
 
 func char_(t) -> void:

@@ -16,6 +16,9 @@ class Live: ## one part while the machine exists
 	var used := false
 	var dam := 0.0
 	var prised := 0.0 ## how far a goblin has got with pulling it off
+	var cells := PackedFloat32Array() ## walls and platforms: the damage of each piece of plank, see grid()
+	var cuts: Array = [] ## notches and dents, only to look at: {p, n, d, w, c, r, dent, sd}
+	var stale := false ## it has to be drawn again
 	var shown_p := Vector3.INF
 	var shown_q := Quaternion.IDENTITY
 
@@ -39,6 +42,12 @@ var made := Callable() ## (Live) called for every new part, so the game can draw
 var lost := Callable() ## (Live)
 var parted := Callable() ## (Rope, Body): a rope loses its hold because this body is gone
 var _piece := 1000000
+# what the last blow did, for whoever struck it
+var took := 0.0 ## the J it took to break something
+var bit := 0.0 ## how much of a part, or of one plank, is broken now
+var cracked := false ## it is half through since this blow
+var _fresh_bits: Array[S.Body] = []
+var heirs: Array = [] ## what the broken part has turned into
 var turning: Array = [] ## groups of bodies that turn as one: axles with the gears and wheels on them
 
 
@@ -241,6 +250,45 @@ static func centre(p: Dictionary) -> Vector3:
 	return (v(p.a) + v(p.b)) * .5 if p.has("b") else drum_at(p)
 
 
+## Walls and platforms are boards side by side, and each board breaks in pieces of about 70 cm. Those are its cells: number = board * nv + piece.
+## u: the axis across the boards, v: along the grain, h: half the size of the whole part
+static func grid(p: Dictionary) -> Dictionary:
+	if p.k != "wall" and p.k != "platform":
+		return {}
+	var h: Vector3 = shape(p).h[0]
+	if p.k == "platform":
+		return {h = h, u = 2, v = 0, nu = maxi(2, roundi(h.z * 2.0 / .32)), nv = maxi(1, roundi(h.x * 2.0 / .7)), blocks = false}
+	if p.mat == "Stone":
+		return {h = h, u = 0, v = 1, nu = maxi(1, roundi(h.x * 2.0 / .62)), nv = maxi(1, roundi(maxi(1, roundi(h.y * 2.0 / .36)) / 2.0)), blocks = true}
+	return {h = h, u = 0, v = 1, nu = maxi(2, roundi(h.x * 2.0 / .29)) if p.get("stakes", false) else maxi(1, roundi(h.x * 2.0 / .3)), nv = maxi(1, roundi(h.y * 2.0 / .7)), blocks = false}
+
+
+## the middle of a cell, seen from the middle of the whole part
+static func cell_mid(gr: Dictionary, i: int) -> Vector3:
+	var o := Vector3.ZERO
+	o[gr.u] = gr.h[gr.u] * ((i / int(gr.nv) + .5) * 2.0 / gr.nu - 1.0)
+	o[gr.v] = gr.h[gr.v] * ((i % int(gr.nv) + .5) * 2.0 / gr.nv - 1.0)
+	return o
+
+
+static func cell_half(gr: Dictionary) -> Vector3:
+	var h: Vector3 = gr.h
+	h[gr.u] /= gr.nu
+	h[gr.v] /= gr.nv
+	return h
+
+
+## true where a board is missing. x: in the frame of its body
+static func hole_at(p: Dictionary, x: Vector3) -> bool:
+	if not p.has("gone"):
+		return false
+	var gr := grid(p)
+	x -= v(p.off)
+	var i := clampi(int((x[gr.u] / gr.h[gr.u] * .5 + .5) * gr.nu), 0, gr.nu - 1)
+	var j := clampi(int((x[gr.v] / gr.h[gr.v] * .5 + .5) * gr.nv), 0, gr.nv - 1)
+	return p.gone.has(i * int(gr.nv) + j)
+
+
 static func name_of(p: Dictionary) -> String:
 	if p.is_empty():
 		return "ground"
@@ -265,6 +313,9 @@ static func mass_of(p: Dictionary) -> float:
 		var t := 0.0
 		for h in shape(p).h:
 			t += 8.0 * h.x * h.y * h.z
+		if p.has("gone"):
+			var gr := grid(p)
+			t *= 1.0 - float(p.gone.size()) / (gr.nu * gr.nv)
 		return rho * t * (.3 if p.k == "stairs" else .45 if p.k == "platform" and p.mat != "Stone" else 1.0)
 	var r := part_r(p)
 	if p.k == "gear":
@@ -429,6 +480,8 @@ func _bend_of(p: Dictionary, b: S.Body, length: float, fix: int) -> void:
 		var th := h.y * 2.0
 		var ax := 0 if h.x >= h.z else 2
 		var w := 2.0 * (h.z if ax == 0 else h.x)
+		if p.has("gone"):
+			return _bend_cells(p, b, ax, th, s)
 		sim.track(b, ax, 2.0 * (h.x if ax == 0 else h.z), [[2 if ax == 0 else 0, w * th * th / 6.0], [1, th * w * w / 6.0]], s * (.12 if p.mat == "Stone" else .08))
 	elif p.k == "log":
 		var c: float = PI * pow(p.t / 100.0, 3) / 32.0
@@ -445,6 +498,18 @@ static func box_inertia(m: float, h: Vector3) -> Vector3:
 
 func _weigh(p: Dictionary, b: S.Body, length: float) -> void:
 	var m := mass_of(p)
+	if p.has("gone"):
+		var all := 0.0
+		for h in b.bh:
+			all += h.x * h.y * h.z
+		var ii := Vector3.ZERO
+		for i in b.bo.size():
+			var h := b.bh[i]
+			var k := m * h.x * h.y * h.z / all
+			var o := b.bo[i] * b.bo[i]
+			ii += box_inertia(k, h) + Vector3(o.y + o.z, o.x + o.z, o.x + o.y) * k
+		b.set_mass(m, ii)
+		return
 	if b.bo.size() > 0 and p.k != "gear":
 		b.set_mass(m, box_inertia(m, b.bh[0]))
 		return
@@ -499,7 +564,7 @@ func loose(p: Dictionary, at: Vector3, q := Quaternion.IDENTITY) -> S.Body:
 	_piece += 1
 	p.id = _piece
 	b.p = at
-	b.q = q
+	b.q = q.normalized()
 	_weigh(p, b, length)
 	sim.add(b)
 	b.damp = 1.6
@@ -507,10 +572,12 @@ func loose(p: Dictionary, at: Vector3, q := Quaternion.IDENTITY) -> S.Body:
 	return b
 
 
-func _live(p: Dictionary, b: S.Body) -> Live:
+func _live(p: Dictionary, b: S.Body, cuts := [], cells := PackedFloat32Array()) -> Live:
 	var l := Live.new()
 	l.p = p
 	l.body = b
+	l.cuts = cuts
+	l.cells = cells
 	live[int(p.id)] = l
 	if made.is_valid():
 		made.call(l)
@@ -911,11 +978,14 @@ func snap(b: S.Body, s: float) -> bool:
 	if not l or not b.bend or live.size() > 220:
 		return false
 	var ax := b.bx
+	if p.has("gone"):
+		return _part_cells(l, ax, s)
 	var length := b.bl
 	s = clampf(s, -length * .5 + .3, length * .5 - .3)
 	var sd := randf() * 999.0
 	var made_: Array[S.Body] = []
 	var offs := []
+	heirs = []
 	sim.drop_keep(b)
 	for side in 2:
 		var ln := length * .5 - s if side else s + length * .5
@@ -957,50 +1027,91 @@ func snap(b: S.Body, s: float) -> bool:
 		nb.shy = sim.time + .2
 		made_.append(nb)
 		offs.append(o)
-		_live(np, nb)
+		heirs.append(_live(np, nb, _cuts_of(l, o, func(x): return (x[ax] > s) == (side == 1))))
+	_hand_over(b, made_, offs, func(x): return 1 if x[ax] > s else 0, true)
+	_gone(l)
+	return true
+
+
+## the notches on one piece of a broken part
+func _cuts_of(l: Live, o: Vector3, mine: Callable) -> Array:
+	return l.cuts.filter(func(c): return mine.call(c.p)).map(func(c):
+		var n: Dictionary = c.duplicate()
+		n.p -= o
+		return n)
+
+
+## What was fastened to a part goes over to its pieces. which: place in the old part -> number of the piece, or -1 when nothing is left there.
+## offs: the middles of the pieces in the old part. bent: the nails near a break give way a little
+func _hand_over(b: S.Body, made_: Array[S.Body], offs: Array, which: Callable, bent: bool) -> void:
 	for j in sim.joints:
 		if j.dead:
 			continue
 		if j.a == b:
-			var n := 1 if j.la[ax] > s else 0
+			var n: int = which.call(j.la)
+			if n < 0:
+				j.dead = true
+				continue
 			j.la -= offs[n]
 			j.a = made_[n]
-			_loosen(j)
+			if bent:
+				_loosen(j)
 		if j.b == b:
-			var n := 1 if j.lb[ax] > s else 0
+			var n: int = which.call(j.lb)
+			if n < 0:
+				j.dead = true
+				continue
 			j.lb -= offs[n]
 			j.b = made_[n]
-			_loosen(j)
+			if bent:
+				_loosen(j)
 		if made_.has(j.a) or made_.has(j.b):
 			sim.pass_through(j.a, j.b)
 	for r in sim.ropes:
 		for i in r.bodies.size():
-			if r.bodies[i] == b:
-				var n := 1 if r.locals[i][ax] > s else 0
+			if r.bodies[i] == b and not r.dead:
+				var n: int = which.call(r.locals[i])
+				if n < 0:
+					r.dead = true
+					if parted.is_valid():
+						parted.call(r, b)
+					break
 				r.locals[i] -= offs[n]
 				r.bodies[i] = made_[n]
 	for k in live_links:
 		if k.a == b:
-			var n := 1 if k.local[ax] > s else 0
+			var n: int = maxi(0, which.call(k.local))
 			k.local -= offs[n]
 			k.a = made_[n]
 	for k in live.values():
 		if k.host == b:
-			var n := 1 if k.loc[ax] > s else 0
+			var n: int = which.call(k.loc)
+			if n < 0:
+				for r in sim.ropes:
+					if not r.dead and range(r.bodies.size()).any(func(i): return r.bodies[i].to_w(r.locals[i]).distance_to(b.to_w(k.loc)) < .2):
+						r.dead = true
+						if parted.is_valid():
+							parted.call(r, b)
+				_gone(k)
+				continue
 			k.loc -= offs[n]
 			k.host = made_[n]
 		if k.body and k.body.par == b and not turning.any(func(x): return x.has(k.body)):
-			k.body.par = made_[1 if b.to_l(k.body.p)[ax] > s else 0]
+			var n: int = which.call(b.to_l(k.body.p))
+			if n < 0:
+				come_off(k.body)
+			else:
+				k.body.par = made_[n]
 	for o in sim.bodies:
 		if o != b and sim.ignore.has(S.key(o, b)):
 			for n in made_:
 				if n != o and not sim.ignore.has(S.key(o, n)):
 					sim.let_part(o, n)
-	sim.let_part(made_[0], made_[1])
+	for i in made_.size():
+		for k in i:
+			sim.let_part(made_[k], made_[i])
 	if not turning.is_empty():
 		_regroup()
-	_gone(l)
-	return true
 
 
 ## nails next to a break bend: they hold on, but no longer keep things straight
@@ -1037,6 +1148,7 @@ func _gone(l: Live) -> void:
 
 
 ## how many joules it takes to break something
+## all of a wall or a platform; one plank of it breaks sooner, see _harm_cells()
 static func need_j(p: Dictionary) -> float:
 	if p.is_empty():
 		return 0.0
@@ -1080,13 +1192,22 @@ static func tool_k(by: Dictionary, on: Dictionary) -> float:
 
 ## damage adds up. Returns "" (nothing), "hurt" or "broke"
 func harm(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> String:
+	heirs = []
+	bit = 0.0
+	cracked = false
 	var need := need_j(l.p)
 	if need <= 0.0 or not live.has(int(l.p.id)):
 		return ""
+	if l.p.k == "wall" or l.p.k == "platform":
+		return _harm_cells(l, e, pt, dir, by)
 	var f := e * tool_k(by, l.p) / need
 	if f < .025:
 		return ""
+	took = need
+	bit = f
+	cracked = l.dam < .5 and l.dam + f >= .5
 	l.dam += f
+	_notch(l, f, l.dam, pt, dir, by)
 	if l.dam < 1.0:
 		return "hurt"
 	var b := l.body
@@ -1168,7 +1289,7 @@ func shatter(l: Live, _pt: Vector3, dir: Vector3, e: float, ash := false) -> voi
 			return
 		var x := {k = "stone", size = size}
 		if size == 0.0:
-			x = {k = "shard", name = "broken " + name_of(p), mat = mt, t = maxf(3.0, minf(box.y, box.z) * 200.0), box = box, kg = maxf(.2, kg), brk = {ax = 0, lo = null, hi = randf() * 99.0}, was = p.id}
+			x = {k = "shard", name = "broken " + name_of(p), mat = mt, t = maxf(3.0, minf(box.y, box.z) * 200.0), box = box, kg = maxf(.2, kg), brk = {ax = 0, lo = randf() * 99.0, hi = randf() * 99.0}, was = p.id}
 		var b2 := loose(x, at + q * o, q * Quaternion(Vector3.BACK, spin if size == 0.0 else 0.0))
 		b2.p.y = maxf(b2.p.y, .08 + sim.ground_at(b2.p.x, b2.p.z))
 		b2.damp = .6
@@ -1189,27 +1310,432 @@ func shatter(l: Live, _pt: Vector3, dir: Vector3, e: float, ash := false) -> voi
 				var a := i * TAU / n
 				var r: float = p.size / 400.0
 				out.call(Vector3(cos(a) * r, (randf() - .5) * r, sin(a) * r), Vector3.ZERO, 0.0, p.size * randf_range(.42, .58))
+	elif p.k == "wall" or p.k == "platform":
+		var gr := grid(p)
+		var gone: Dictionary = p.get("gone", {})
+		_debris(p, b, range(gr.nu * gr.nv).filter(func(i): return not gone.has(i)), dir, kick, vel)
 	elif b and b.bo.size() > 0:
-		# planks or blocks, side by side
-		var h := b.bh[0]
-		if p.k == "stairs":
-			h = Vector3(v(p.a).distance_to(v(p.b)) * .5, p.h * .35, p.w * .5)
-		var ax := 0 if h.x >= h.z else 2
-		var n := clampi(roundi(h[ax] * 2.0 / .32), 3, 9)
+		# the steps lie side by side
+		var h := Vector3(v(p.a).distance_to(v(p.b)) * .5, p.h * .35, p.w * .5)
+		var n := clampi(roundi(h.x * 2.0 / .32), 3, 9)
 		var tall := h.y > .9 or mt == "Stone"
 		for i in n:
 			for k in 2 if tall else 1:
-				var o := Vector3(0, h.y if p.k == "stairs" else 0.0, 0)
-				o[ax] = ((i + .5) / n * 2.0 - 1.0) * h[ax]
-				if tall:
-					o.y += (k - .5) * h.y
+				var o := Vector3(((i + .5) / n * 2.0 - 1.0) * h.x, h.y + ((k - .5) * h.y if tall else 0.0), 0)
 				if mt == "Stone":
-					out.call(o, Vector3.ZERO, 0.0, clampf(h[ax] * 2.0 / n * 110.0, 12.0, 60.0))
+					out.call(o, Vector3.ZERO, 0.0, clampf(h.x * 2.0 / n * 110.0, 12.0, 60.0))
 				else:
-					var side := Vector3(maxf(.35, h.y * .95) * .5 if tall else maxf(.3, h[2 - ax] * .8), minf(.06, h[2 - ax] if tall else h.y), h[ax] / n * .85)
+					var side := Vector3((maxf(.35, h.y * .95) * .5 if tall else maxf(.3, h.z * .8)) * randf_range(.6, 1.1), minf(.06, h.z if tall else h.y) * randf_range(.5, 1.0), h.x / n * randf_range(.4, .95))
 					out.call(o, side, minf(40.0, m / n / 2.0), 0.0, PI / 2 if tall else 0.0)
 	else:
-		var n := 6 if p.k == "winch" else 2 if R.ARMJ.has(p.k) else 3
+		var n := 6 if p.k == "winch" else 2 if R.ARMJ.has(p.k) else 4
 		var l2 := .7 if p.k == "winch" else v(p.a).distance_to(v(p.b)) * .5 if p.has("b") else .4
 		for i in n:
-			out.call(Vector3(randf() - .5, randf() - .5, randf() - .5) * .3, Vector3(l2 * .5, .035, .05), minf(9.0, m / n))
+			out.call(Vector3(randf() - .5, randf() - .5, randf() - .5) * .3, Vector3(l2 * randf_range(.3, .65), randf_range(.02, .04), randf_range(.025, .06)), minf(9.0, m / n))
+
+
+# ---------------------------------------------------------------- walls and platforms, plank by plank
+
+const CELL := .17 ## a piece of plank of 30 x 70 cm breaks at this share of what need_j() says of the whole part
+
+
+## the blow breaks the plank it hits. What is left of it goes on into the planks beside it
+func _harm_cells(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> String:
+	var gr := grid(l.p)
+	var n: int = gr.nu * gr.nv
+	if l.cells.size() != n:
+		l.cells.resize(n)
+	var gone: Dictionary = l.p.get("gone", {})
+	var ch := cell_half(gr)
+	var need: float = need_j(l.p) * CELL * 4.0 * ch[gr.u] * ch[gr.v] / .21
+	var at := l.body.to_l(pt) - v(l.p.get("off", [0, 0, 0]))
+	at = at.clamp(-gr.h, gr.h)
+	var tool := tool_k(by, l.p)
+	var c := -1
+	var best := 1e9
+	for i in n:
+		if not gone.has(i):
+			var d := ((at - cell_mid(gr, i)).abs() - ch).clamp(Vector3.ZERO, Vector3.INF).length()
+			if d < best:
+				best = d
+				c = i
+	var f := e * tool / need
+	if c < 0 or f < .025:
+		return ""
+	bit = minf(f, 1.0)
+	cracked = l.cells[c] < .5 and l.cells[c] + f >= .5
+	l.cells[c] += f
+	l.dam = l.cells[c]
+	_notch(l, f, l.dam, pt, dir, by)
+	if l.dam < 1.0:
+		return "hurt"
+	var left := (l.dam - 1.0) * need
+	var broken: Array = [c]
+	var rest := []
+	for i in n:
+		if i != c and not gone.has(i):
+			rest.append([((at - cell_mid(gr, i)).abs() - ch).clamp(Vector3.ZERO, Vector3.INF).length() + randf() * .12, i])
+	if left > 0.0:
+		rest.sort_custom(func(x, y): return x[0] < y[0])
+		for x in rest:
+			var cost: float = need * (1.0 - l.cells[x[1]]) * (1.0 + x[0] * 2.0 + 30.0 * pow(maxf(0.0, x[0] - .45), 2.0)) # planks far away feel little of it
+			if left < cost:
+				l.cells[x[1]] += left / cost * (1.0 - l.cells[x[1]]) * .8
+				break
+			left -= cost
+			broken.append(x[1])
+	took = maxf(need * .2, e * tool - maxf(0.0, left)) / tool
+	# the planks beside it lose some of their hold
+	for i in broken:
+		for k in _beside(gr, i):
+			l.cells[k] = minf(.95, l.cells[k] + .12)
+	if n - gone.size() - broken.size() < n * .2 or live.size() > 220:
+		shatter(l, pt, dir, e)
+		return "broke"
+	_hole(l, broken, dir, e)
+	return "broke"
+
+
+static func _beside(gr: Dictionary, i: int) -> Array:
+	var nv: int = gr.nv
+	var out := []
+	if i % nv > 0:
+		out.append(i - 1)
+	if i % nv < nv - 1:
+		out.append(i + 1)
+	if i >= nv:
+		out.append(i - nv)
+	if i < nv * (gr.nu - 1):
+		out.append(i + nv)
+	return out
+
+
+## what still hangs together
+static func _islands(gr: Dictionary, left: Dictionary) -> Array:
+	var out := []
+	var free := left.duplicate()
+	while not free.is_empty():
+		var c := {}
+		var open := [free.keys()[0]]
+		free.erase(open[0])
+		while not open.is_empty():
+			var i: int = open.pop_back()
+			c[i] = true
+			for k in _beside(gr, i):
+				if free.has(k):
+					free.erase(k)
+					open.append(k)
+		out.append(c)
+	return out
+
+
+## Does this piece of a wall still stand in the ground? When nearly all its planks are cut through below, it falls
+func _rooted(p: Dictionary, b: S.Body, gr: Dictionary, c: Dictionary) -> bool:
+	var ch := cell_half(gr)
+	var boards := {}
+	var feet := 0
+	for i in c:
+		boards[i / int(gr.nv)] = true
+		var w := b.to_w(cell_mid(gr, i) + v(p.get("off", [0, 0, 0])))
+		var down: float = absf((b.q * Vector3.UP).y) * ch.y + absf((b.q * Vector3.RIGHT).y) * ch.x
+		if w.y - down < sim.ground_at(w.x, w.z) + .15:
+			feet += 1
+	return feet > 0 and (boards.size() < 3 or feet >= boards.size() * .25)
+
+
+## these cells break out. What no longer hangs together with the rest becomes a part of its own
+func _hole(l: Live, broken: Array, dir: Vector3, e: float) -> void:
+	var p := l.p
+	var b := l.body
+	var gr := grid(p)
+	var off := v(p.get("off", [0, 0, 0]))
+	var left := {}
+	for i in gr.nu * gr.nv:
+		if not p.get("gone", {}).has(i) and not broken.has(i):
+			left[i] = true
+	var held := []
+	for j in sim.joints:
+		if not j.dead and (j.a == b or j.b == b):
+			held.append(j.la if j.a == b else j.lb)
+	var keep := []
+	for c in _islands(gr, left):
+		var fixed := b.im == 0.0 and _rooted(p, b, gr, c)
+		if not fixed and c.size() <= 2 and not held.any(func(x): return self._near_cells(gr, c, x - off) < .1):
+			broken.append_array(c.keys()) # a stump of a board falls down
+		else:
+			keep.append([c, fixed])
+	_fresh_bits.clear()
+	_debris(p, b, broken, dir, minf(9.0, sqrt(2.0 * e / maxf(4.0, mass_of(p) * broken.size() / (gr.nu * gr.nv))) * .6), b.v if b.im != 0.0 else Vector3.ZERO)
+	if keep.is_empty():
+		return shatter(l, b.p, dir, e, true)
+	_rebuild(l, keep, dir if b.im == 0.0 else Vector3.ZERO)
+	for f in _fresh_bits: # they fly out of the hole they were in
+		for h in heirs:
+			sim.let_part(f, h.body)
+
+
+static func _near_cells(gr: Dictionary, c: Dictionary, x: Vector3) -> float:
+	var ch := cell_half(gr)
+	var best := 1e9
+	for i in c:
+		var d := (x - cell_mid(gr, i)).abs() - ch
+		d[3 - gr.u - gr.v] = 0.0
+		best = minf(best, d.clamp(Vector3.ZERO, Vector3.INF).length())
+	return best
+
+
+## a platform with holes snaps between two rows of cells
+func _part_cells(l: Live, ax: int, s: float) -> bool:
+	var gr := grid(l.p)
+	var off := v(l.p.off)
+	var two := [{}, {}]
+	for i in gr.nu * gr.nv:
+		if not l.p.gone.has(i):
+			two[1 if (cell_mid(gr, i) + off)[ax] > s else 0][i] = true
+	if two[0].is_empty() or two[1].is_empty():
+		return false
+	var keep := []
+	for t in two:
+		for c in _islands(gr, t):
+			keep.append([c, false])
+	_rebuild(l, keep, Vector3.ZERO)
+	for h in heirs:
+		h.body.bsig *= 6.0
+	return true
+
+
+## the old part goes, and each of these sets of cells becomes a part. keep: [[cells, stands in the ground]]
+func _rebuild(l: Live, keep: Array, push: Vector3) -> void:
+	var p := l.p
+	var b := l.body
+	var gr := grid(p)
+	var off := v(p.get("off", [0, 0, 0]))
+	var made_: Array[S.Body] = []
+	var offs := []
+	heirs = []
+	sim.drop_keep(b)
+	for x in keep:
+		var c: Dictionary = x[0]
+		var o := Vector3.ZERO
+		if not x[1]: # what is loose turns round its own middle
+			for i in c:
+				o += cell_mid(gr, i)
+			o = o / c.size() + off
+		var np := p.duplicate()
+		_piece += 1
+		np.id = _piece
+		np.was = p.id
+		np.erase("q")
+		np.dug = x[1]
+		np.off = arr(off - o)
+		np.gone = {}
+		for i in gr.nu * gr.nv:
+			if not c.has(i):
+				np.gone[i] = true
+		var nb := S.Body.new()
+		nb.pt = np
+		_boxes(gr, c, off - o, nb)
+		nb.walk = b.walk
+		nb.p = b.to_w(o)
+		nb.q = b.q
+		if b.im != 0.0:
+			nb.v = b.vel_at(nb.p - b.p)
+			nb.w = b.w
+		if not x[1]:
+			_weigh(np, nb, 0.0)
+			nb.damp = maxf(b.damp, .3)
+			if b.im == 0.0: # it loses its hold in the ground and goes over
+				nb.v = push * Vector3(1, 0, 1) * .5
+				nb.w = Vector3.UP.cross(push) * .5
+		sim.add(nb)
+		if b.bend:
+			_bend_of(np, nb, 0.0, 0)
+			nb.bsig = b.bsig
+		made_.append(nb)
+		offs.append(o)
+		var cuts := _cuts_of(l, o, func(y): return self._near_cells(gr, c, y - off) < .02)
+		heirs.append(_live(np, nb, cuts, l.cells.duplicate()))
+	_hand_over(b, made_, offs, func(y: Vector3) -> int:
+		var n := -1
+		var best := .12
+		for i in keep.size():
+			var d: float = self._near_cells(gr, keep[i][0], y - off)
+			if d < best:
+				best = d
+				n = i
+		return n, false)
+	_gone(l)
+
+
+## as few boxes as will do
+func _boxes(gr: Dictionary, c: Dictionary, off: Vector3, b: S.Body) -> void:
+	var nv: int = gr.nv
+	var ch := cell_half(gr)
+	var all := []
+	var was := {}
+	for i in gr.nu:
+		var now := {}
+		var j := 0
+		while j < nv:
+			if not c.has(i * nv + j):
+				j += 1
+				continue
+			var j0 := j
+			while j < nv and c.has(i * nv + j):
+				j += 1
+			var k := Vector2i(j0, j)
+			if was.has(k): # the same piece of the board before this one
+				now[k] = was[k]
+				now[k][1] = i
+			else:
+				now[k] = [i, i, j0, j - 1]
+				all.append(now[k])
+		was = now
+	for x in all:
+		var o := (cell_mid(gr, x[0] * nv + x[2]) + cell_mid(gr, x[1] * nv + x[3])) * .5
+		var h: Vector3 = gr.h
+		h[gr.u] = ch[gr.u] * (x[1] - x[0] + 1)
+		h[gr.v] = ch[gr.v] * (x[3] - x[2] + 1)
+		b.bo.append(o + off)
+		b.bh.append(h)
+
+
+## a platform is as strong as the boards left where it is weakest
+func _bend_cells(p: Dictionary, b: S.Body, ax: int, th: float, s: float) -> void:
+	var gr := grid(p)
+	var rows := {}
+	var far := 0.0
+	for i in gr.nu * gr.nv:
+		if not p.gone.has(i):
+			var r: int = i % int(gr.nv) if ax == gr.v else i / int(gr.nv)
+			rows[r] = rows.get(r, 0) + 1
+	for i in b.bo.size():
+		far = maxf(far, absf(b.bo[i][ax]) + b.bh[i][ax])
+	if far < .35:
+		return
+	var w: float = rows.values().min() * 2.0 * cell_half(gr)[gr.u if ax == gr.v else gr.v]
+	sim.track(b, ax, far * 2.0, [[2 if ax == 0 else 0, w * th * th / 6.0], [1, th * w * w / 6.0]], s * (.12 if p.mat == "Stone" else .08))
+
+
+## Broken cells fly as planks of all lengths and widths, or as stones
+func _debris(p: Dictionary, b: S.Body, cells: Array, dir: Vector3, kick: float, vel: Vector3) -> void:
+	var gr := grid(p)
+	var off := v(p.get("off", [0, 0, 0]))
+	var ch := cell_half(gr)
+	var has := {}
+	for i in cells:
+		has[i] = true
+	var kg := mass_of(p) / maxf(1.0, gr.nu * gr.nv - p.get("gone", {}).size())
+	var fling := func(x: Dictionary, o: Vector3, q: Quaternion) -> void:
+		var f := loose(x, b.to_w(o + off), b.q * q)
+		f.p.y = maxf(f.p.y, .08 + sim.ground_at(f.p.x, f.p.z))
+		f.damp = .6
+		f.shy = sim.time + .25
+		f.v = vel + dir * kick * (.3 + randf() * .9) + Vector3(randf() - .5, randf(), randf() - .5) * 1.8
+		f.w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 7.0
+		_fresh_bits.append(f)
+	if gr.blocks or p.mat == "Stone":
+		for i in cells:
+			if live.size() > 240 or cells.size() > 16 and randf() < 1.0 - 16.0 / cells.size():
+				continue
+			fling.call({k = "stone", size = clampf(minf(ch[gr.u], ch[gr.v]) * 200.0, 12.0, 60.0) * randf_range(.6, 1.1)}, cell_mid(gr, i), Quaternion.IDENTITY)
+		return
+	# x of a splinter is the way of the grain
+	var turn := Quaternion(Vector3.BACK, PI / 2) if gr.v == 1 else Quaternion.IDENTITY
+	var thin: float = gr.h[3 - gr.u - gr.v]
+	var all := []
+	for i in gr.nu:
+		var j := 0
+		while j < gr.nv:
+			if not has.has(i * int(gr.nv) + j):
+				j += 1
+				continue
+			var j0 := j
+			while j < gr.nv and has.has(i * int(gr.nv) + j):
+				j += 1
+			var a: float = -gr.h[gr.v] + j0 * ch[gr.v] * 2.0
+			var e: float = -gr.h[gr.v] + j * ch[gr.v] * 2.0
+			while e - a > .05:
+				var n := randf_range(.35, 1.5)
+				if e - a - n < .3:
+					n = e - a
+				all.append([i, a, a + n])
+				a += n
+	all.shuffle()
+	var many := all.size()
+	for k in mini(many, 20):
+		if live.size() > 240:
+			return
+		var x: Array = all[k]
+		var o := cell_mid(gr, x[0] * int(gr.nv))
+		o[gr.v] = (x[1] + x[2]) * .5
+		var half: float = (x[2] - x[1]) * .5
+		var w: float = ch[gr.u]
+		# a board often splits along the grain
+		var part_ := randf_range(.3, .7) if many < 9 and randf() < .65 else 1.0
+		for side in 2 if part_ < 1.0 else 1:
+			var s := part_ if side == 0 else 1.0 - part_
+			var at := o
+			at[gr.u] += (-1.0 + s if side == 0 else 1.0 - s) * w
+			var l := half * randf_range(.7, .98)
+			var t := minf(thin, .11) * randf_range(.55, .95)
+			var box := Vector3(l, w * s * .9, t) if gr.v == 1 else Vector3(l, t, w * s * .9)
+			fling.call({k = "shard", name = "broken " + name_of(p), mat = p.mat, t = maxf(3.0, minf(box.y, box.z) * 200.0), box = box, kg = clampf(kg * half / ch[gr.v] * s * .8, .2, 40.0), brk = {ax = 0, lo = randf() * 99.0, hi = randf() * 99.0}, was = p.id}, at, turn)
+
+
+# ---------------------------------------------------------------- notches
+
+## a blow leaves its mark where it fell. Another one in the same place makes it deeper
+func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictionary) -> void:
+	var p := l.p
+	var b := l.body
+	if not b or not p.k in ["beam", "log", "wall", "platform"] or not p.mat in ["Pine", "Oak", "Ironwood"]:
+		return
+	var x := b.to_l(pt)
+	var n := Vector3.ZERO
+	var grain := 1 if p.k == "wall" else 0
+	var deep := 0.0
+	if b.bo.size() > 0:
+		var i := 0
+		for k in b.bo.size():
+			if S.box_d(b.bo[k], b.bh[k], x) < S.box_d(b.bo[i], b.bh[i], x):
+				i = k
+		n = S.box_n(b.bo[i], b.bh[i], x)
+		n[grain] = 0.0
+		var k := n.abs().max_axis_index()
+		n = Vector3.ZERO if n.length() < .5 else n * Vector3(float(k == 0), float(k == 1), float(k == 2))
+		deep = b.bh[i][k] * 2.0
+	else:
+		n = Vector3(0, x.y, x.z)
+		deep = b.cr[0] * 2.0
+	if n.length() < .001:
+		return
+	n = n.normalized()
+	var k: String = by.get("k", "")
+	var edge := k in ["axe", "sword", "knife", "spear"]
+	var add := deep * ((.05 + .45 * minf(f, 1.0)) if edge else (.02 + .12 * minf(f, 1.0)))
+	var c := {}
+	for o in l.cuts:
+		if o.n.dot(n) > .7 and absf(o.p[grain] - x[grain]) < .12 and o.p.distance_to(x) < .3 and o.dent != edge:
+			c = o
+	if c.is_empty():
+		if l.cuts.size() >= 14:
+			l.cuts.remove_at(randi() % 7)
+		c = {p = x, n = n, d = 0.0, w = 0.0, c = 0.0, r = {axe = .09, sword = .12, knife = .02, spear = .02}.get(k, .12), dent = not edge, sd = randf() * 99.0}
+		l.cuts.append(c)
+	c.d = minf(c.d + add, deep * (.55 if edge else .2))
+	c.w = c.d * .75 + .018 if edge else .05 + c.d * 1.5
+	c.c = clampf(dam * .95 - .1, 0.0, .85)
+	l.stale = true
+
+
+## too weak to do harm at once, but it adds up
+func nibble(l: Live, f: float, pt: Vector3) -> void:
+	if l.p.k == "wall" or l.p.k == "platform":
+		if l.cells.size() > 0:
+			for i in l.cells.size():
+				if _near_cells(grid(l.p), {i: true}, l.body.to_l(pt) - v(l.p.get("off", [0, 0, 0]))) <= 0.0:
+					l.cells[i] = minf(.99, l.cells[i] + f / CELL)
+					return
+	else:
+		l.dam = minf(.99, l.dam + f)

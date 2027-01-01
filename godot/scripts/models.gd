@@ -4,6 +4,7 @@ extends RefCounted
 const R := preload("res://scripts/rules.gd")
 const M := preload("res://scripts/machine.gd")
 const S := preload("res://scripts/solver.gd")
+const Timber := preload("res://scripts/timber.gd")
 
 static var _mats := {}
 static var _noise := {}
@@ -381,14 +382,14 @@ static func warm() -> Node3D:
 
 
 ## a thing as a node. Weapons and torn flesh are worked out once and copied after that
-static func part(p: Dictionary) -> Node3D:
+static func part(p: Dictionary, cuts := []) -> Node3D:
 	var k := ""
 	if p.k == "gore":
 		k = "%s %.1f" % [p.what, p.size]
 	elif R.WEAPONS.has(p.k) and not p.has("cut"):
 		k = p.k
 	if k == "":
-		return _made(p)
+		return _made(p, cuts)
 	if not _ready_made.has(k):
 		var g := _made(p)
 		for n in g.find_children("*", "", true, false):
@@ -400,8 +401,8 @@ static func part(p: Dictionary) -> Node3D:
 	return _ready_made[k].instantiate()
 
 
-static func _made(p: Dictionary) -> Node3D:
-	var g := _part(p)
+static func _made(p: Dictionary, cuts := []) -> Node3D:
+	var g := _part(p, cuts)
 	fuse(g)
 	return g
 
@@ -466,14 +467,17 @@ static func fuse(g: Node3D) -> void:
 		add(g, mesh, mt)
 
 
-static func _part(p: Dictionary) -> Node3D:
+static func _part(p: Dictionary, cuts := []) -> Node3D:
 	var g := Node3D.new()
 	var mt: String = p.get("mat", "Oak")
 	var c: int = R.MATS[mt].c
 	var m := mat(c, kind_of(mt))
 	var raw := mat(0x9a9da2 if mt == "Iron" else 0xcfb07c, kind_of(mt))
-	if p.has("brk") and not p.k in ["shard", "stick"]:
-		_broken(g, p, m, raw)
+	if p.k in ["beam", "log", "wall", "platform"] and (p.has("brk") or p.has("gone") or not cuts.is_empty()):
+		if M.flat(p):
+			Timber.planks(g, p, cuts)
+		else:
+			Timber.hewn(g, p, cuts)
 		return g
 	match p.k:
 		"beam":
@@ -546,10 +550,7 @@ static func _part(p: Dictionary) -> Node3D:
 			for i in s.o.size():
 				add(g, box(s.h[i].x * 2.0 - .01, s.h[i].y * 2.0, s.h[i].z * 2.0), m, s.o[i])
 		"shard":
-			var h: Vector3 = p.box
-			add(g, box(h.x * 1.5, h.y * 2.0, h.z * 2.0), m, Vector3(-h.x * .25, 0, 0))
-			for i in 3:
-				add(g, cyl(0, h.z * .45, h.x * (.6 + .3 * (i % 2)), 4), raw, Vector3(h.x * .75, 0, h.z * (i - 1) * .6), LIE)
+			Timber.shard(g, p)
 		"spear", "sword", "knife", "axe", "mace", "torch", "hammer", "crowbar":
 			weapon(g, p.k)
 			if p.has("cut"):
@@ -667,47 +668,6 @@ static func winch_frame() -> Node3D:
 		add(g, box(.13, 1.1, .1), mat(0x54412f), Vector3(.22, .48, z), Vector3(0, 0, .4))
 	add(g, box(1.1, .12, 1.1), mat(0x463627), Vector3(0, .06, 0))
 	return g
-
-
-## solid wood up to the break, then splinters. Both halves use the same seed, so their teeth fit each other
-static func _broken(g: Node3D, p: Dictionary, m: Material, raw: Material) -> void:
-	var b: Dictionary = p.brk
-	var big: Vector3
-	if p.k == "platform":
-		big = p.half
-		if int(b.ax) == 2:
-			big = Vector3(big.z, big.y, big.x)
-	else:
-		big = Vector3(M.v(p.a).distance_to(M.v(p.b)) * .5, p.t / 200.0, p.get("t2", p.t) / 200.0)
-	var o := Node3D.new()
-	g.add_child(o)
-	if int(b.ax) == 2:
-		o.rotation.y = -PI / 2
-	var j := minf(big.x * .7, clampf(maxf(big.y, big.z) * 3.0, .22, .8))
-	var x0 := -big.x + (j if b.lo != null else 0.0)
-	var x1 := big.x - (j if b.hi != null else 0.0)
-	if p.k == "log":
-		add(o, cyl(big.y, big.y, x1 - x0), m, Vector3((x0 + x1) * .5, 0, 0), LIE)
-	else:
-		add(o, box(x1 - x0, big.y * 2.0, big.z * 2.0), m, Vector3((x0 + x1) * .5, 0, 0))
-	var k := 0.8 if p.k == "log" else 1.0
-	var nz := clampi(roundi(big.z * 2.0 / (.3 if p.k == "platform" else .07)), 3, 10)
-	var ny := 1 if p.k == "platform" else clampi(roundi(big.y * 2.0 / .07), 3, 5)
-	for side in 2:
-		var sd = b.hi if side else b.lo
-		if sd == null:
-			continue
-		var f := 1.0 if side else -1.0
-		for iz in nz:
-			for iy in ny:
-				var q := fposmod(sin((sd + iz * 4.1 + iy * 9.7) * 127.1) * 43758.5, 1.0)
-				if side == 0:
-					q = 1.0 - q
-				var l := j * (.25 + 1.1 * q)
-				var w := Vector2(big.y * 2.0 / ny, big.z * 2.0 / nz) * k
-				var at := Vector3((x1 if side else x0) + f * l * .5, (-big.y + (iy + .5) * big.y * 2.0 / ny) * k, (-big.z + (iz + .5) * big.z * 2.0 / nz) * k)
-				var t := add(o, cyl(0.0, .7071, 1.0, 4), raw if (iz + iy) % 3 else m, at)
-				t.basis = Basis(Vector3.BACK, -f * PI / 2) * Basis(Vector3.UP, 0.0).scaled(Vector3(w.x, l, w.y))
 
 
 static func rock(sd: int) -> ArrayMesh:

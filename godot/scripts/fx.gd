@@ -5,6 +5,8 @@ extends Node3D
 const N := 900 ## drops and chips at one time, in the air or (chips) on the ground
 const SPLATS := 1300 ## stains on the ground. The oldest one goes when a new one comes
 const PUFFS := 90
+const SLIVERS := 480 ## splinters of wood, in the air or on the ground. They lie there for LIE seconds
+const LIE := 80.0
 const FRESH := Color(.13, .003, .005)
 
 var sim
@@ -22,6 +24,10 @@ var _m := 0
 var _now := 0.0
 var _stain_m := ShaderMaterial.new()
 var _mist_m := ShaderMaterial.new()
+var _slivers := MultiMesh.new()
+var _sl: Array = [] ## each: {p, v, q, w, l, t}. t: when it came to rest, or -1 in the air
+var _sl_i := 0
+var _sl_look := 0
 var _pools: Array[Dictionary] = [] ## pools that can still grow: i, at, area
 
 
@@ -54,6 +60,8 @@ func _ready() -> void:
 	_mist_m.set_shader_parameter("n", _noise())
 	c.material = _mist_m
 	_make(_mist, c, PUFFS, true)
+	_sl.resize(SLIVERS)
+	_make(_slivers, _sliver(), SLIVERS, false)
 	clear()
 
 
@@ -68,6 +76,29 @@ func _make(mm: MultiMesh, mesh: Mesh, n: int, custom: bool) -> void:
 	mi.custom_aabb = AABB(Vector3(-300, -20, -300), Vector3(600, 80, 600))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## a long thin chip of wood, 1 m long, thickest near one end
+func _sliver() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = .95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(m)
+	var r := [Vector3(-.12, .035, 0), Vector3(-.2, 0, .06), Vector3(-.05, -.03, .01), Vector3(-.16, .005, -.055)]
+	for i in 4:
+		for e in [Vector3(.5, 0, 0), Vector3(-.5, .01, .02)]:
+			st.set_color(Color.WHITE)
+			st.add_vertex(r[i])
+			st.set_color(Color.WHITE)
+			st.add_vertex(r[(i + 1) % 4])
+			st.set_color(Color.WHITE)
+			st.add_vertex(e)
+	st.generate_normals()
+	return st.commit()
 
 
 func _noise() -> ImageTexture:
@@ -153,7 +184,7 @@ void fragment() {
 	float b = texture(n, p * 1.3 + d.y * 9.0).r;
 	float h = 1.0 - length(p) - (a - .35) * .9;
 	float c = texture(n, p * 3.7 + d.y * 13.0).r;
-	ALBEDO = vec3(.085, .003, .005);
+	ALBEDO = d.z > .5 ? vec3(.2, .15, .095) : vec3(.085, .003, .005);
 	ALPHA = age < 1.0 ? smoothstep(0.0, .8, h) * smoothstep(.34, .7, b * .55 + c * .5 + .08 - age * .3) * (1.0 - age) * (1.0 - age) * .55 : 0.0;
 	ROUGHNESS = 1.0;
 }"""
@@ -170,6 +201,9 @@ func clear() -> void:
 		_stains.set_instance_transform(i, none)
 	for i in PUFFS:
 		_mist.set_instance_transform(i, none)
+	for i in SLIVERS:
+		_sl[i] = {}
+		_slivers.set_instance_transform(i, none)
 
 
 func _new(at: Vector3, v: Vector3, r: float, c: Color, red: bool) -> void:
@@ -204,6 +238,49 @@ func puff(at: Vector3, r: float) -> void:
 	_mist.set_instance_transform(_m, Transform3D(Basis.from_scale(Vector3.ONE * r), at))
 	_mist.set_instance_custom_data(_m, Color(_now, randf(), 0, randf_range(.28, .5)))
 	_m = (_m + 1) % PUFFS
+
+
+## wood dust
+func dust(at: Vector3, n: int, r: float) -> void:
+	for i in n:
+		_mist.set_instance_transform(_m, Transform3D(Basis.from_scale(Vector3.ONE * r * randf_range(.7, 1.3)), at + Vector3(randf() - .5, randf() - .3, randf() - .5) * r))
+		_mist.set_instance_custom_data(_m, Color(_now, randf(), 1, randf_range(.5, 1.1)))
+		_m = (_m + 1) % PUFFS
+
+
+## splinters fly off towards d, tumble, and lie about for a while. long: how long the longest are, c: the bark
+func slivers(at: Vector3, n: int, d: Vector3, k: float, long: float, c: Color) -> void:
+	for i in n:
+		var l := long * (.35 + .9 * randf() * randf())
+		_sl[_sl_i] = {p = at + Vector3(randf() - .5, randf() - .5, randf() - .5) * .14, v = (d * randf_range(.2, 1.0) + Vector3(randf() - .5, randf() * .9, randf() - .5) * 1.3) * k, q = Quaternion(Vector3(randf() - .5, randf() - .5, randf() - .5).normalized(), randf() * TAU), w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 26.0, l = Vector3(l, l * randf_range(.5, 1.1), l * randf_range(.6, 1.3)), t = -1.0}
+		_slivers.set_instance_color(_sl_i, (Color(.62, .44, .2) if i % 4 else c.srgb_to_linear()) * randf_range(.55, 1.0))
+		_sl_i = (_sl_i + 1) % SLIVERS
+
+
+func _sliver_step(dt: float) -> void:
+	for i in SLIVERS:
+		var s: Dictionary = _sl[i]
+		if s.is_empty() or s.t >= 0.0:
+			continue
+		s.v.y -= 14.0 * dt
+		s.p += s.v * dt
+		var f: float = sim.ground_at(s.p.x, s.p.z) if sim else 0.0
+		if s.p.y <= f + .01:
+			s.p.y = f + .012
+			if s.v.y < -2.2 and randf() < .6: # it jumps once more
+				s.v = Vector3(s.v.x * .4, -s.v.y * .25, s.v.z * .4)
+			else:
+				s.t = _now
+				s.q = Quaternion(Vector3.UP, randf() * TAU) * Quaternion(Vector3.BACK, randf_range(-.12, .12))
+		elif s.w != Vector3.ZERO:
+			s.q = (Quaternion(s.w.normalized(), s.w.length() * dt) * s.q).normalized()
+		_slivers.set_instance_transform(i, Transform3D(Basis(s.q) * Basis.from_scale(s.l), s.p))
+	# one after another the old ones are gone
+	_sl_look = (_sl_look + 1) % SLIVERS
+	var o: Dictionary = _sl[_sl_look]
+	if not o.is_empty() and o.t >= 0.0 and _now - o.t > LIE:
+		_sl[_sl_look] = {}
+		_slivers.set_instance_transform(_sl_look, Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(0, -50, 0)))
 
 
 ## a stain on the ground. way: a drop that comes in flat leaves a long one
@@ -287,6 +364,7 @@ func _physics_process(dt: float) -> void:
 	_now += dt
 	_stain_m.set_shader_parameter("now", _now)
 	_mist_m.set_shader_parameter("now", _now)
+	_sliver_step(dt)
 	for i in _fly.keys():
 		var p := _p[i]
 		var v := _v[i]

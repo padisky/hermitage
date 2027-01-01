@@ -14,6 +14,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/troll.gd | what the troll does: slam, sweep, grab and throw, boulders |
 | scripts/bones.gd | the skeleton: what blows do to bare bone, falling apart, crawling, biting, its jaw |
 | scripts/goblin.gd | goblins: their body, the gang, sneaking, stabbing and running, sawing ropes and pulling off gears |
+| scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
 | scripts/game.gd | input, hands, throwing, hits, camera |
@@ -50,6 +51,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick arm down
 - `--headless --path godot --script res://tests/bones.gd`: the skeleton. Names: wounds crawl bite fight
 - `--headless --path godot --script res://tests/goblin.gd`: goblins. Names: sneak body rope spring chain high gear axle wagon fall caught
+- `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
@@ -64,6 +66,9 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - Trees stop rolling and thrown things only through `_trees()` in game.gd: trunks become real bodies while something heavy moves near them.
 - The skeleton has `kind == "man"` and `bony == true`, so it moves and fights like a man. What is about flesh asks for `bony` first.
 - Goblins have `kind == "man"` and `gob == true`. Places for the hands are measured on a man and multiplied by `C.size`; wounds are worked out on a man of that size too (`strike_at()`). `job` is what their hands work at, and with `job.hang` they hang from it.
+- A wall or platform with holes has `gone` (the numbers of its missing cells, see `grid()` in machine.gd) and `off` (where the middle of the whole part sits in its body). Each time a plank breaks the part is made anew with a new id; `mach.heirs` holds what it turned into, `mach.took` the energy it needed.
+- An inline function (`func(x): ...`) cannot call a static function of its own script in Godot 4.2. Write `self.` before it.
+- A test that swings a weapon has to put the camera in its place too: blows go where the camera looks.
 - Fire: each piece of wood is a row of spots (`Spot` in fire.gd) with heat, flame and wood left. `CHAR` is how fast wood burns away: everything about 100 times faster than real. Burnt wood lowers `bsig` and the strength of its joints, the physics does the rest. Trees, grass and wooden weapons do not burn.
 - `DEEP` in burns.gd: seconds in a full flame until skin is red, blisters, is burnt to the flesh, is gone. Burning people are steered by `panic()`, not by mind.gd or brain.gd.
 - The ground is exactly flat within `FLAT` of the middle, so machines stand as they always did. Outside it `sim.ground_at()` gives the height; the solver knows the same hills in C++ and in script (`hills` in solver.gd). Never assume the ground is at 0.

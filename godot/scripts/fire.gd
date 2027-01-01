@@ -125,6 +125,21 @@ static func spots_of(l: M.Live) -> Array:
 		return out
 	if p.k == "winch":
 		return [[Vector3(0, -.4, 0), .1], [Vector3.ZERO, .1]]
+	if p.has("gone"): # boards are missing
+		var gr := M.grid(p)
+		var h: Vector3 = gr.h
+		var n := [clampi(roundi(h[gr.u] * 2.0 / .85), 1, 7), clampi(roundi(h[gr.v] * 2.0 / .85), 1, 7)]
+		for i in n[0]:
+			for j in n[1]:
+				var c := Vector3.ZERO
+				c[gr.u] = ((i + .5) / n[0] * 2.0 - 1.0) * h[gr.u]
+				c[gr.v] = ((j + .5) / n[1] * 2.0 - 1.0) * h[gr.v]
+				c += M.v(p.off)
+				if not M.hole_at(p, c):
+					out.append([c, clampf(h[3 - gr.u - gr.v], .02, .16)])
+		if out.is_empty():
+			out.append([b.bo[0], .1])
+		return out
 	if b.bo.size() > 1: # stairs
 		for i in range(0, b.bo.size(), 2):
 			out.append([b.bo[i] + Vector3(0, b.bh[i].y, 0), .07])
@@ -189,6 +204,13 @@ func made(l: M.Live) -> void:
 			look.skin(t)
 
 
+## somebody cut into it: black wood stays black
+func redrawn(l: M.Live) -> void:
+	var t: Thing = things.get(int(l.p.id))
+	if t and not t.skins.is_empty():
+		look.again(t)
+
+
 func lost(l: M.Live) -> void:
 	var t: Thing = things.get(int(l.p.id))
 	if not t or t.l != l:
@@ -240,9 +262,10 @@ func _under(w: Vector3) -> bool:
 	for l in g.mach.live.values():
 		if l.p.k == "platform" and l.body and l.body.p.y > w.y + .15:
 			var q: Vector3 = l.body.to_l(w)
-			var h: Vector3 = l.body.bh[0]
-			if absf(q.x) < h.x and absf(q.z) < h.z:
-				return true
+			for i in l.body.bo.size():
+				var h: Vector3 = l.body.bh[i]
+				if absf(q.x - l.body.bo[i].x) < h.x and absf(q.z - l.body.bo[i].z) < h.z:
+					return true
 	return false
 
 

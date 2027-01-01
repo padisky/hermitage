@@ -305,7 +305,7 @@ func _open(c: Dictionary) -> void:
 # ---------------------------------------------------------------- the machine on screen
 
 func _made(l: M.Live) -> void:
-	l.node = Mo.part(l.p)
+	l.node = Mo.part(l.p, l.cuts)
 	world.add_child(l.node)
 	if l.p.k == "winch":
 		l.node2 = Mo.winch_frame()
@@ -314,6 +314,18 @@ func _made(l: M.Live) -> void:
 		l.node2.rotation.y = l.p.get("yaw", 0.0)
 	_show(l)
 	fire.made(l)
+
+
+## it has new notches
+func _redraw(l: M.Live) -> void:
+	l.stale = false
+	_tint.erase(int(l.p.id))
+	var old := l.node
+	l.node = Mo.part(l.p, l.cuts)
+	world.add_child(l.node)
+	l.node.transform = old.transform
+	old.queue_free()
+	fire.redrawn(l)
 
 
 func _lost(l: M.Live) -> void:
@@ -568,7 +580,12 @@ func _snapped(b: S.Body, at: float) -> void:
 	var n := M.name_of(b.pt)
 	if mach.snap(b, at) and mode == "play":
 		sfx.play("rubble" if b.pt.mat == "Stone" else "snapwood", minf(1.5, .8 + sqrt(maxf(b.m, 20.0)) / 22.0), p)
-		fx.chips(p, 34, Color.hex((R.MATS[b.pt.mat].c << 8) | 255))
+		var c := Color.hex((R.MATS[b.pt.mat].c << 8) | 255)
+		if b.pt.mat == "Stone" or b.pt.mat == "Iron":
+			fx.chips(p, 34, c)
+		else:
+			fx.slivers(p, 34, Vector3.UP * .4, 3.2, .16, c)
+			fx.dust(p, 4, .3)
 		shake = maxf(shake, .12)
 		say("The %s snaps in two." % n)
 
@@ -1105,13 +1122,13 @@ func _bite(dt: float) -> void:
 		if l:
 			if l.body.im > 0.0:
 				sim.vpush(l.body, pt - l.body.p, b.v * b.m)
-			var was := l.dam
-			var how := _hurt_part(l, e * 4.0, pt, d, b.pt, false)
+			var much := e * (1.0 if l.p.k in ["wall", "platform"] else 4.0) # a wall breaks plank by plank anyway
+			var how := _hurt_part(l, much, pt, d, b.pt, false)
 			if how == "broke":
 				b.v *= .4
 				continue
 			if how == "": # too little to weaken it at once, but it adds up
-				l.dam = minf(.99, was + e * 4.0 * M.tool_k(b.pt, l.p) / maxf(1.0, M.need_j(l.p)))
+				mach.nibble(l, much * M.tool_k(b.pt, l.p) / maxf(1.0, M.need_j(l.p)), pt)
 				fx.chips(pt, 5, Color.hex((R.MATS[l.p.get("mat", "Oak")].c << 8) | 255), 1.8)
 		else:
 			fx.chips(pt, 6, Color(.35, .27, .2), 1.8)
@@ -1138,7 +1155,12 @@ func _bite(dt: float) -> void:
 ## the way into a part at this spot
 func _face(b: S.Body, pt: Vector3, d: Vector3) -> Vector3:
 	if b.bo.size() > 0:
-		var n := b.q * S.box_n(b.bo[0], b.bh[0], b.to_l(pt))
+		var x := b.to_l(pt)
+		var i := 0
+		for k in b.bo.size():
+			if S.box_d(b.bo[k], b.bh[k], x) < S.box_d(b.bo[i], b.bh[i], x):
+				i = k
+		var n := b.q * S.box_n(b.bo[i], b.bh[i], x)
 		return -n if n.dot(d) < 0.0 else d # through an edge or an end: straight in
 	if b.ca.size() > 0:
 		var a := b.to_w(b.ca[0])
@@ -1344,23 +1366,31 @@ func _hurt_part(l: M.Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary, 
 	var c := Color.hex((R.MATS[l.p.get("mat", "Stone")].c << 8) | 255)
 	var mt: String = l.p.get("mat", "Stone" if l.p.k == "stone" else "Oak")
 	var n := M.name_of(l.p)
-	var was := l.dam
 	var r := mach.harm(l, e, pt, dir, by)
 	if r == "":
 		return ""
-	var v := minf(1.2, .45 + l.dam - was)
+	if l.stale and r == "hurt":
+		_redraw(l)
+	var v := minf(1.2, .45 + mach.bit)
 	if mt == "Stone" or mt == "Iron":
 		sfx.play("rock" if mt == "Stone" else "metal", v, pt)
 	elif loud:
 		_thump(l.p, v + .3, pt)
 		if by.get("k", "") in ["axe", "sword", "knife", "spear"]:
 			sfx.play("chop", v * .6, pt)
-	fx.chips(pt, clampi(int(4 + (l.dam - was) * 22), 4, 24), c, 2.4)
+	if mt == "Stone" or mt == "Iron":
+		fx.chips(pt, clampi(int(4 + mach.bit * 22), 4, 24), c, 2.4)
+	else:
+		# the heavier the blow, the more flies
+		var big := clampf(sqrt(e * M.tool_k(by, l.p)) / 90.0, .1, 2.5)
+		var n_ := int(4 + minf(1.0, mach.bit) * 12.0) + (int(8 + 16.0 * big) if r == "broke" else 0)
+		fx.slivers(pt, n_, -dir * .5 if r == "hurt" else dir, 1.6 + big * 1.6, .06 + .07 * minf(1.5, big) * (1.6 if r == "broke" else 1.0), c)
+		fx.dust(pt, 1 if r == "hurt" else 3 + int(big * 2.0), .1 + .14 * big)
 	if r == "broke":
 		sfx.play("rubble" if mt == "Stone" else "snapchain" if mt == "Iron" else "snapwood", 1.2, pt)
 		shake = maxf(shake, .1)
-		say("The %s breaks." % n)
-	elif was < .5 and l.dam >= .5:
+		say("The %s breaks." % n if mach.heirs.is_empty() or not mach.heirs[0].p.has("gone") else "A hole in the %s." % n)
+	elif mach.cracked:
 		say("The %s cracks." % n)
 	return r
 
@@ -1394,7 +1424,10 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 	if a.k == "torch" and f.arm_p.get("lit", false):
 		fire.warm(pt, 1.0, .5)
 		fire.look.burst(pt, 8)
-	if _hurt_part(l, e, pt, n, by) == "" and f == me:
+	var how := _hurt_part(l, e, pt, n, by)
+	if how == "broke": # one blow breaks one thing
+		a.done.append_array(mach.heirs)
+	if how == "" and f == me:
 		hud.tip("The %s is far too strong for this" % M.name_of(l.p))
 	elif f == me and l.dam < 1.0:
 		hud.tip("The %s: %d%% broken" % [M.name_of(l.p), int(l.dam * 100)])
@@ -1494,7 +1527,7 @@ func _impacts() -> void:
 			if li and _wooden(li):
 				_thump(li.p, .35 + sqrt(h.e) / 45.0, h.pt)
 			if li and _hurt_part(li, h.e, h.pt, h.n * (1.0 if k == 0 else -1.0), y.pt) == "broke" and not y.part and y.im > 0.0 and not y.gone:
-				y.v = (h.va if k == 0 else h.vb) * sqrt(clampf(1.0 - M.need_j(li.p) / (h.e * 1.4), 0.0, 1.0)) * .8
+				y.v = (h.va if k == 0 else h.vb) * sqrt(clampf(1.0 - mach.took / (h.e * 1.4), 0.0, 1.0)) * .8
 
 
 func _fast_things(_dt: float) -> void:

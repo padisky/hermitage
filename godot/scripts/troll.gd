@@ -434,9 +434,10 @@ static func touch(g, a: Wi.Tool, near: Array) -> void:
 			if b.im > 0.0:
 				g.sim.vpush(b, at - b.p, d * j)
 			g.noise(f, 30.0, .4)
-			var part: Dictionary = m.p
 			if g._hurt_part(m, e, at, d, {k = "log", mat = "Oak"}) == "broke": # only what it took to break it is gone
-				j *= clampf(g.M.need_j(part) / maxf(1.0, e), .1, 1.0)
+				j *= clampf(g.mach.took / maxf(1.0, e), .1, 1.0)
+				for o_ in g.mach.heirs:
+					a.rang[o_] = g.sim.time
 			a.push(at if q[4] == "club" else h, -d * j)
 		# a tree stands
 		for t in near[2]:

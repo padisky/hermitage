@@ -406,3 +406,25 @@ NEW
 - They fight men and skeletons as well
 - First sounds for them: giggling, yelps, screams and sawing. They will be
   replaced later
+
+==============================================================================
+#32 - 2 January 2027 - Splinters
+==============================================================================
+NEW
+- Walls and platforms break where you hit them, plank by plank. Chop a hole and
+  climb through it. Three planks wide is enough for a man
+- A heavy club or a flying stone tears a bigger hole, and the rest stands
+- What hangs on a broken plank comes off: ropes, nails, gears
+- Cut a wall off near the ground and it falls over
+- Things fall through a hole in a floor
+- Stone walls lose their stones one after another
+- The stake wall of the king's camp can be broken open anywhere
+- Blades leave pale notches in wood, heavy weapons leave dents. Both get deeper
+  with every blow, and cracks run along the wood before it gives way
+- Splinters and dust fly when wood is hit. The splinters lie about for a while
+CHANGED
+- Broken wood is torn along the grain, with long uneven teeth. No more blocks
+- Pieces of a broken wall are boards of all lengths and widths
+- A single blow breaks only one thing
+FIXED
+- Goblins had gaps at their elbows
