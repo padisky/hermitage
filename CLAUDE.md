@@ -70,7 +70,8 @@ Known problems:
 - Godot crashes when a test that loads the game quits, after all results are in (older than the axles)
 
 Next:
-- The owner breaks walls and says what feels wrong (how many blows, how much falls, how the splinters look)
+- Nothing is half done. Ask the owner what comes next, or take up one of these when they bring it up
+- Wood breaking is finished and the owner loves it (2 January 2027): do not change how it looks or feels unasked. Offered as known limits, not asked for yet: stairs, gears and wheels that break the same way, guards who use your holes
 - The owner fights the skeleton and says what feels wrong (how tough, how fast it crawls, the bite). Real sounds for it. Where it lives in the valley
 - The owner plays against goblins and says what feels wrong (too shy or too bold, how fast they wreck a machine). Real voices for them. Where they live, and the goblin king
 - The owner compares the two looks with F1 and says what is still off. Then maybe remove the clean one
@@ -78,6 +79,12 @@ Next:
 - Voice lines: to be made with the ElevenLabs plugin (two rugged voices), for men who shout, threaten and beg. The git tag `before-new-sounds` is the game with the old sounds
 - Sounds from the ElevenLabs website cost far fewer credits than from the plugin: cries come from the website (the owner makes them), the plugin is for speech. The free plan is non-commercial and asks for credit
 - Not brought over from the browser version yet: animals, gathering, crafting, saving a game, strength training, the guided build
+
+## Programs on this computer
+- Godot: `D:/Program Files (x86)/Godot/Godot_v4.2.2-stable_win64_console.exe`. From `godot/`: `"$G" --headless --path . --script res://tests/wood.gd -- club foot`
+- Blender (for the `tools/cut_*.py` scripts): `C:/Program Files/Blender Foundation/Blender 3.5/blender.exe -b --factory-startup -Y -P <script> -- <fbx> <out.json>`, then `tools/build_model.gd` writes the `.res`
+- Give every Godot call a `timeout` of about 50 s, and run the parts of a slow test side by side (at most 6 at once). Measure speed (`tests/bench.gd`) alone
+- Harmless lines: `Parameter "m" is null ... mesh_get_surface_count`, `leaked`, `resources still in use`, and the crash when a test quits
 
 ## Files of the Godot version
 `godot/README.md` lists every script, every test with its command, and what to know before changing something. Read the part you need.
@@ -107,6 +114,8 @@ Godot:
 - Names of a test's parts go after `--`. Without it, everything runs
 - test_physics.gd compares with the browser version. A number changed on purpose in rules.gd must be set back there, as `bone` and `hide` are
 - Do not replace a `.wav` that has an `.import` file: the old sound keeps playing. Use a new name
+- A new look needs a picture before it is called done: run a script with a window, save the viewport, look at it. `tests/shots_close.gd` shows how
+- In the JSON of a test's machine write `0.8`, not `.8`: otherwise it is not read and the old machine stays, without a word
 - Measure a fight before changing its numbers: blocks against the troll never counted, and no one had noticed
 
 Browser version:
