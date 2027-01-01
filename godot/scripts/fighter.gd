@@ -1667,7 +1667,7 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 	var pointed := not po.is_empty()
 	var man := kind == "man"
 	if mine and not rag and not pointed:
-		if man and p.leg and pt.y - y < .55 and not crawl and Vector2(root.v.x, root.v.z).length() > 2.3 and trip_t < t:
+		if man and ground and p.leg and pt.y - y < .32 and not crawl and Vector2(root.v.x, root.v.z).length() > 2.3 and trip_t < t:
 			trip_t = t + 3.0
 			if randf() < .4:
 				limp(Vector3(root.v.x * 1.1, .3, root.v.z * 1.1))
@@ -2239,6 +2239,7 @@ func step(dt: float, go: Vector3) -> void:
 				fl = f2
 	var f: float = fl[0]
 	gap = y - f
+	root.aloft = fl[1] != null and gap < .3
 	if fl[1] and fl[1].im > 0.0 and y < f + .15:
 		fl[1].press = Vector3(root.p.x, f, root.p.z)
 		fl[1].press_f = C.M * R.GRAV

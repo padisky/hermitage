@@ -300,3 +300,14 @@ NEW
 - Crushed organs make a quieter splash
 CHANGED
 - The thud and the crack step back when a body part bursts
+
+==============================================================================
+#26 - 1 January 2027 - Standing on beams
+==============================================================================
+CHANGED
+- You no longer trip over things above the knee, or while you are in the air
+FIXED
+- You fell right through beams and logs when you jumped on them. Now you can
+  stand on them and walk along them, on a rolling wagon too. Great stones and
+  the tops of posts also carry you
+- The boxes for your hands and bandages covered the list of keys

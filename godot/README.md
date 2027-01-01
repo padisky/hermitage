@@ -41,6 +41,7 @@ Tests (use the `_console` program):
 - `--path godot --script res://tests/shots_close.gd -- <folder>`: wounds up close, and a check that no surface is inside out
 - `--headless --path godot --script res://tests/hands.gd`: drop and throw the shield, put the weapon away and draw it. Names: drop throw close sheath
 - `--headless --path godot --script res://tests/voices.gd`: which cry comes when
+- `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
 - `--path godot --script res://tests/shots_fire.gd -- <folder>`: pictures of fire, needs a window
@@ -49,6 +50,7 @@ Tests (use the `_console` program):
 Not brought over: animals, gathering, crafting, saving a game, strength training and the guided build.
 
 ## Good to know
+- What is under your feet: `floor_at()`, in solver.cpp and solver.gd alike. Boxes lift you half a metre by themselves, beams, logs and great stones a quarter, moving ones 15 cm. `aloft` means somebody stands on a thing: beams as high as his feet then let his legs pass
 - Wheels: a wheel is a gear part with `wheel = true`. For the solver it is a body with `disc > 0`, no boxes and one capsule, whose `cr` is half its thickness. It touches the ground with its round edge. Solver.cpp and solver.gd both know it.
 - Trees stop rolling and thrown things only through `_trees()` in game.gd: trunks become real bodies while something heavy moves near them.
 - Fire: each piece of wood is a row of spots (`Spot` in fire.gd) with heat, flame and wood left. `CHAR` is how fast wood burns away: everything about 100 times faster than real. Burnt wood lowers `bsig` and the strength of its joints, the physics does the rest. Trees, grass and wooden weapons do not burn.

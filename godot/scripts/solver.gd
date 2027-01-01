@@ -199,6 +199,7 @@ class Root:
 	var force := 0.0
 	var on := false
 	var shield := false
+	var aloft := false ## stands on something, not on the ground
 	var parts: Array[Body] = []
 	var row := -1
 	var rows := PackedInt32Array()
@@ -1211,11 +1212,21 @@ func _skip(a: Body, b: Body) -> bool:
 	if (a.door and b.im == 0.0 and not b.root) or (b.door and a.im == 0.0 and not a.root):
 		return true
 	# you walk on a floor, your legs are not pushed out of it
-	if a.part and not a.part.loose and a.root and b.walk and a.part.leg:
+	if a.part and not a.part.loose and a.root and a.part.leg and (b.walk or _under(a.root, b)):
 		return true
-	if b.part and not b.part.loose and b.root and a.walk and b.part.leg:
+	if b.part and not b.part.loose and b.root and b.part.leg and (a.walk or _under(b.root, a)):
 		return true
 	return false
+
+
+## who stands on a beam walks on it and on every beam as high as that: they do not push his legs away
+static func _under(r: Root, b: Body) -> bool:
+	if not r.aloft or b.part or b.disc > 0.0 or not b.bo.is_empty() or b.ca.is_empty():
+		return false
+	var p := b.p + b.q * b.ca[0]
+	var d := b.p + b.q * b.cb[0] - p
+	var t := ((r.p.x - p.x) * d.x + (r.p.z - p.z) * d.z) / maxf(1e-9, d.x * d.x + d.z * d.z)
+	return p.y + d.y * clampf(t, 0.0, 1.0) + b.cr[0] < r.p.y + .12
 
 
 func _broad(dt: float) -> void:
@@ -1577,9 +1588,18 @@ func floor_at(x: float, z: float, y: float, up: float) -> Array:
 		var r: Vector2 = _n.go(FLOOR, x, z, y, up, f)
 		return [f, null] if r.y < 0.0 else [r.x, _rows[int(r.y)]]
 	for b in bodies:
-		if b.bo.is_empty() or b.disc > 0.0 or b.held or b.gone:
+		if (b.bo.is_empty() and b.ca.is_empty()) or b.disc > 0.0 or b.held or b.gone or b.part:
 			continue
 		if Vector2(b.p.x - x, b.p.z - z).length() > b.br + .1:
+			continue
+		if b.bo.is_empty() and b.stick.is_empty():
+			# beams, logs and great stones. What moves does not lift you up, or a rolling log would carry you instead of hitting you
+			var most := y + (.15 if b.im > 0.0 and b.v.length_squared() > 1.0 else up * .5)
+			for k in b.ca.size():
+				var t := _rod_top(b.p + b.q * b.ca[k], b.p + b.q * b.cb[k], b.cr[k], x, z, b.im < .025)
+				if t > f and t <= most:
+					f = t
+					on = b
 			continue
 		var o := b.to_l(Vector3(x, y + up, z))
 		var d := b.q.inverse() * Vector3.DOWN
@@ -1604,6 +1624,25 @@ func floor_at(x: float, z: float, y: float, up: float) -> Array:
 				f = t
 				on = b
 	return [f, on]
+
+
+## how high the top of a beam, a log or a stone is above this spot. -1e9: it is not there, or nothing to stand on
+static func _rod_top(a: Vector3, b: Vector3, r: float, x: float, z: float, heavy: bool) -> float:
+	var d := b - a
+	var l := d.length()
+	var c := Vector2(d.x, d.z).length() / l if l > 1e-6 else 0.0
+	if r < .035 or (l < .45 and not heavy):
+		return -1e9
+	if c > .75: # not steeper than about 40 degrees
+		var h := Vector2(d.x, d.z) / (l * c)
+		var q := Vector2(x - a.x, z - a.z)
+		var w := q.dot(h)
+		if absf(q.cross(h)) > r or w < 0.0 or w > l * c:
+			return -1e9
+		return a.y + d.y * w / (l * c) + r / c
+	var e := a if a.y > b.y else b # a post or a stone: only its round top
+	var e2 := Vector2(x - e.x, z - e.z).length_squared()
+	return e.y + sqrt(r * r - e2) if e2 < r * r else -1e9
 
 
 # ---------------------------------------------------------------- the fast solver
@@ -1677,7 +1716,7 @@ func _push(dt: float, mid: bool) -> void:
 			for b in r.parts:
 				if b.row > 0:
 					r.rows.append(b.row)
-		rl.append_array([r.p, r.v, r.goal, r.im, r.force, r.on, r.shield, r.rows, r.rows.size()])
+		rl.append_array([r.p, r.v, r.goal, r.im, r.force, r.on, r.shield, r.rows, r.rows.size(), r.aloft])
 	_n.go(ROOTS, rl, roots.size())
 	_n.go(HEAR, io, bodies.size(), dt)
 	var jl := PackedInt32Array()

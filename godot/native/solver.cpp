@@ -124,7 +124,7 @@ struct Root {
 	V p, pp, v, goal;
 	float sent[3] = { NAN, NAN, NAN };
 	double im = 0, force = 0;
-	bool on = false, shield = false, runs = false;
+	bool on = false, shield = false, runs = false, aloft = false;
 	std::vector<int> parts;
 };
 
@@ -1100,6 +1100,14 @@ struct Solver {
 		return m;
 	}
 
+	// who stands on a beam walks on it and on every beam as high as that: they do not push his legs away
+	static bool under(const Root &r, const Body &b) {
+		if (!r.aloft || (b.flags & PART) || b.disc > 0 || !b.bo.empty() || b.ca.empty()) return false;
+		V p = b.p + b.q * b.ca[0], d = b.p + b.q * b.cb[0] - p;
+		double l = d.len2(), t = l > 0 ? ((r.p.x - p.x) * d.x + (r.p.z - p.z) * d.z) / std::max(1e-9, d.x * d.x + d.z * d.z) : 0;
+		return p.y + d.y * std::min(1.0, std::max(0.0, t)) + b.cr[0] < r.p.y + .12;
+	}
+
 	bool skip(const Body &a, const Body &b) {
 		int fa = a.flags, fb = b.flags;
 		if ((fa | fb) & STUCK) return true;
@@ -1116,8 +1124,8 @@ struct Solver {
 			if (g.ca.empty() && g.bo.empty()) return true;
 		}
 		if (((fa & DOOR) && b.rim == 0 && b.root < 0) || ((fb & DOOR) && a.rim == 0 && a.root < 0)) return true;
-		if (pa && !la && a.root >= 0 && (fb & WALK) && (fa & LEG)) return true;
-		if (pb && !lb && b.root >= 0 && (fa & WALK) && (fb & LEG)) return true;
+		if (pa && !la && a.root >= 0 && (fa & LEG) && ((fb & WALK) || under(roots[a.root], b))) return true;
+		if (pb && !lb && b.root >= 0 && (fb & LEG) && ((fa & WALK) || under(roots[b.root], a))) return true;
 		return false;
 	}
 
@@ -1577,14 +1585,41 @@ struct Solver {
 		return best;
 	}
 
+	// how high the top of a beam, a log or a stone is above this spot. -1e9: it is not there, or nothing to stand on
+	static double rod_top(const V &a, const V &b, double r, double x, double z, bool heavy) {
+		V d = b - a;
+		double l = d.len(), c = l > 1e-6 ? std::sqrt(d.x * d.x + d.z * d.z) / l : 0;
+		if (r < .035 || (l < .45 && !heavy)) return -1e9;
+		if (l > 1e-6 && c > .75) { // not steeper than about 40 degrees
+			double hx = d.x / (l * c), hz = d.z / (l * c), w = (x - a.x) * hx + (z - a.z) * hz, e = (x - a.x) * hz - (z - a.z) * hx;
+			if (std::fabs(e) > r || w < 0 || w > l * c) return -1e9;
+			return a.y + d.y * w / (l * c) + r / c;
+		}
+		const V &q = a.y > b.y ? a : b; // a post or a stone: only its round top
+		double e2 = (x - q.x) * (x - q.x) + (z - q.z) * (z - q.z);
+		return e2 < r * r ? q.y + std::sqrt(r * r - e2) : -1e9;
+	}
+
 	void floor_at(double x, double z, double y, double up, double f, double &height, int &on) const {
 		height = f;
 		on = -1;
 		for (int i : order) {
 			const Body &b = bodies[i];
-			if (b.bo.empty() || b.disc > 0 || (b.flags & HELD)) continue;
+			if (b.disc > 0 || (b.flags & (HELD | PART)) || (b.bo.empty() && b.ca.empty())) continue;
 			double dx = b.p.x - x, dz = b.p.z - z, m = b.br + .1;
 			if (dx * dx + dz * dz > m * m) continue;
+			if (b.bo.empty() && !(b.flags & STUCK)) {
+				// beams, logs and great stones. What moves does not lift you up, or a rolling log would carry you instead of hitting you
+				double most = y + (b.im != 0 && b.v.len2() > 1 ? .15 : up * .5);
+				for (size_t k = 0; k < b.ca.size(); k++) {
+					double t = rod_top(b.p + b.q * b.ca[k], b.p + b.q * b.cb[k], b.cr[k], x, z, b.im == 0 || b.im < .025);
+					if (t > height && t <= most) {
+						height = t;
+						on = i;
+					}
+				}
+				continue;
+			}
 			V o = b.to_l(V(x, y + up, z)), d = b.q.inv() * V(0, -1, 0);
 			for (size_t k = 0; k < b.bo.size(); k++) {
 				double t0 = 0, t1 = 99;
@@ -1784,13 +1819,13 @@ static void go(void *, GDExtensionClassInstancePtr self, const GDExtensionConstV
 			s.stir = true;
 			break;
 		}
-		case ROOTS: { // Array: p v goal im force on shield rows n
+		case ROOTS: { // Array: p v goal im force on shield rows n aloft
 			Arr l(a[1]);
 			int c = (int)whole(a[2]);
 			s.roots.resize(c);
 			for (int i = 0; i < c; i++) {
 				Root &r = s.roots[i];
-				auto at = [&](int k) { return (Arg)array_at(l.d, i * 9 + k); };
+				auto at = [&](int k) { return (Arg)array_at(l.d, i * 10 + k); };
 				F3 p = vec3f(at(0));
 				if (p.x != r.sent[0] || p.y != r.sent[1] || p.z != r.sent[2]) r.p = r.pp = V(p.x, p.y, p.z);
 				r.v = vec(at(1));
@@ -1800,6 +1835,7 @@ static void go(void *, GDExtensionClassInstancePtr self, const GDExtensionConstV
 				r.on = whole(at(5)) != 0;
 				r.shield = whole(at(6)) != 0;
 				r.parts = ints(at(7), (int)whole(at(8)));
+				r.aloft = whole(at(9)) != 0;
 				r.runs = r.on && (r.v.len2() > .0225 || r.goal.len2() > .0225);
 			}
 			break;

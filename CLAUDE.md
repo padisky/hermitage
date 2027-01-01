@@ -30,6 +30,7 @@
 Works:
 - Building, machines, physics, fighting, wounds, the valley with the king's camp, guards that see and hear and find their way to you (the king no longer gets stuck)
 - Wheels: carts roll, can be pushed, ridden and cranked; trees stop them
+- You can jump onto beams, logs, post tops and great stones, and walk along them. You only trip over what lies below the knee
 - Axles: turn in every beam or wall they pass through and take along all gears and wheels on them. "Geared wagon" is a ready example
 - Shield: Shift+X drops it, Shift+G throws it flat and spinning. R puts the weapon on your belt or back and draws it again; with a second one in the hand they change places. Thrown weapons also hit somebody right in front of you
 - Troll: the owner's own model (TrollTexture.fbx and .png, made with Meshy), cut into the eleven body parts. Wounds, burns and lost limbs keep its painted skin. `TROLL_HEAD` in fighter.gd picks the head
@@ -43,6 +44,7 @@ Works:
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
 
 Known problems:
+- A thin beam (14 cm) can snap when you run into it
 - In the grimy look close branches are big flat triangles, and under dense trees it is darker than the 35% the owner asked for
 - Trees, grass and wooden weapons do not burn
 - Axles do not bend or snap under a load, they only break from blows, fire or torn joints. A rope does not wind onto a bare axle
