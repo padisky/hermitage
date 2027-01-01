@@ -29,6 +29,30 @@ const HOURS := {
 		amb = Color(.5, .32, .34), amb_e = 1.0, fog = Color(.2, .045, .036), drain = .25, contrast = 1.2, disc = 2.0, haze = 1.0,
 	},
 }
+## the same hours in the grimy look of the browser version: flat light, a flat sky, and a dull haze that swallows what is far away
+## up: light that falls straight down and throws no shadow
+const GRIM := {
+	"Bright day": {
+		sun = [-.9, -.733], sun_c = Color(1.0, .92, .79), sun_e = 1.5, top = Color(.37, .37, .35), low = Color(.42, .41, .37), glow = Color(.6, .56, .46),
+		amb = Color(.95, .94, 1.0), amb_e = .13, up = .2, fog = Color(.42, .41, .37), drain = .0, contrast = 1.0, disc = 0.0, haze = 1.0,
+	},
+	"Grey day": {
+		sun = [-.9, -.733], sun_c = Color(1.0, .91, .77), sun_e = 1.4, top = Color(.335, .323, .286), low = Color(.355, .343, .303), glow = Color(.5, .45, .36),
+		amb = Color(.95, .94, 1.0), amb_e = .13, up = .22, fog = Color(.349, .337, .298), drain = .0, contrast = 1.0, disc = 0.0, haze = 1.0,
+	},
+	"Dusk": {
+		sun = [-.42, -.733], sun_c = Color(1.0, .68, .42), sun_e = 1.25, top = Color(.17, .155, .15), low = Color(.31, .235, .175), glow = Color(.8, .42, .2),
+		amb = Color(.88, .9, 1.0), amb_e = .1, up = .11, fog = Color(.29, .225, .17), drain = .0, contrast = 1.0, disc = 0.0, haze = 1.0,
+	},
+	"Night": {
+		sun = [-.8, -.733], sun_c = Color(.62, .74, .95), sun_e = .2, top = Color(.06, .07, .09), low = Color(.11, .125, .15), glow = Color(.2, .25, .34),
+		amb = Color(.7, .82, 1.0), amb_e = .035, up = .03, fog = Color(.1, .115, .14), drain = .0, contrast = 1.0, disc = 0.0, haze = 1.0,
+	},
+	"Eclipse": {
+		sun = [-.5, -.733], sun_c = Color(1.0, .36, .24), sun_e = .9, top = Color(.12, .03, .03), low = Color(.3, .07, .05), glow = Color(1.0, .16, .05),
+		amb = Color(1.0, .7, .7), amb_e = .07, up = .06, fog = Color(.26, .065, .05), drain = .0, contrast = 1.0, disc = 2.0, haze = 1.0,
+	},
+}
 ## what the weather adds. dim: how much sun is left. wet, white: what lies on the ground
 const SKIES := {
 	"Clear": {cover = .04, dim = 1.0, thick = .006, mist = 0.0, wind = .4, rain = 0.0, snow = 0.0, ash = 0.0, wet = 0.0, white = 0.0},
@@ -45,14 +69,19 @@ const FIRE := Vector3(-9, 0, 3.5)
 ## what you can set. The names are also those in the file
 var set_ := {
 	pixels = 2, hour = "Dusk", sky = "Changes by itself", bright = 1.0, shafts = true, outline = true, hatch = true, drain = true, lens = true,
-	bloom = true, flashes = true, fire = true, lamp = true, scenery = true, strike = true, sound = .6,
+	bloom = true, flashes = true, fire = true, lamp = true, scenery = true, strike = true, sound = .6, grim = false,
 }
+## the grimy look starts with these. Each of the two looks remembers its own settings
+const GRIM_SET := {grim = true, hour = "Grey day", sky = "Still", bright = 1.0, shafts = false, outline = true, hatch = false, drain = false, lens = true, bloom = false, pixels = 2}
+var other := {} ## the settings of the look that is not on the screen
+signal swapped
 var g
 var now := {} ## what is on the screen at this moment, sliding towards what it should be
 var ink := 0.0 ## a deadly blow turns the picture to ink for a blink
 
 var _env := Environment.new()
 var _sun := DirectionalLight3D.new()
+var _up := DirectionalLight3D.new()
 var _sky := ShaderMaterial.new()
 var _post := ShaderMaterial.new()
 var _edge := ShaderMaterial.new()
@@ -80,6 +109,8 @@ var _calm := 0.0
 
 
 func _ready() -> void:
+	other = set_.duplicate()
+	set_.merge(GRIM_SET, true)
 	if g.keys_on:
 		_load()
 	_light()
@@ -107,16 +138,24 @@ func _load() -> void:
 	var c := ConfigFile.new()
 	if c.load(FILE) != OK:
 		return
-	for k in set_:
-		var v = c.get_value("look", k, set_[k])
-		if typeof(v) == typeof(set_[k]):
-			set_[k] = v
-	if int(c.get_value("look", "version", 1)) < 2: # saved before finer pixels became the normal thing
-		set_.pixels = 2
-	if not HOURS.has(set_.hour):
-		set_.hour = "Dusk"
-	if not SKIES.has(set_.sky):
-		set_.sky = "Changes by itself"
+	for l in [["look", other], ["grim", set_]]:
+		var s: Dictionary = l[1]
+		for k in s:
+			var v = c.get_value(l[0], k, s[k])
+			if typeof(v) == typeof(s[k]) and k != "grim":
+				s[k] = v
+		if not HOURS.has(s.hour):
+			s.hour = "Dusk"
+		if not SKIES.has(s.sky):
+			s.sky = "Changes by itself"
+	var was := int(c.get_value("look", "version", 1))
+	if was < 2: # saved before finer pixels became the normal thing
+		other.pixels = 2
+	if was < 3: # saved before there were two looks
+		for k in ["sound", "strike", "flashes", "fire", "lamp"]:
+			set_[k] = other[k]
+	elif not c.get_value("look", "use_grim", true):
+		use(false)
 
 
 func put(k: String, v) -> void:
@@ -124,12 +163,41 @@ func put(k: String, v) -> void:
 	if k == "hour":
 		later = ""
 	changed(false)
-	if g.keys_on:
-		var c := ConfigFile.new()
-		for n in set_:
-			c.set_value("look", n, set_[n])
-		c.set_value("look", "version", 2)
-		c.save(FILE)
+	_save()
+
+
+func _save() -> void:
+	if not g.keys_on:
+		return
+	var c := ConfigFile.new()
+	for s in [set_, other]:
+		for n in s:
+			c.set_value("grim" if s.grim else "look", n, s[n])
+	c.set_value("look", "version", 3)
+	c.set_value("look", "use_grim", set_.grim)
+	c.save(FILE)
+
+
+## the grimy look or the clean one. Loading and the tests call it too
+func use(grim: bool) -> void:
+	if set_.grim == grim:
+		return
+	var s := set_
+	set_ = other
+	other = s
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F1:
+		swap()
+
+
+func swap() -> void:
+	use(not set_.grim)
+	changed(true)
+	_save()
+	swapped.emit()
+	g.hud.tip("The grimy look" if set_.grim else "The clean look")
 
 
 ## the box of switches. The build panel and the play panel each show one
@@ -143,6 +211,7 @@ func panel() -> VBoxContainer:
 			c.queue_free()
 		var say := func(t: String, k: String): v.add_child(Ui.check(t, set_[k], func(on): put(k, on)))
 		v.add_child(Ui.head("Look"))
+		v.add_child(Ui.check("Grimy look (F1)", set_.grim, func(_on): swap()))
 		v.add_child(Ui.slider("Pixel size", [1, 8, 1], set_.pixels, func(x): return "off" if x < 2 else "%d" % int(x), func(x): put("pixels", int(x))))
 		v.add_child(Ui.slider("Brightness", [.5, 2.5, .05], set_.bright, func(x): return "%d%%" % int(x * 100), func(x): put("bright", x)))
 		var h: Array = HOURS.keys()
@@ -164,6 +233,7 @@ func panel() -> VBoxContainer:
 		say.call("Dark corners and grain", "lens")
 	v.visibility_changed.connect(fill)
 	v.tree_entered.connect(func(): fill.call_deferred())
+	swapped.connect(func(): fill.call_deferred())
 	return v
 
 
@@ -183,10 +253,12 @@ func sleep() -> String:
 
 
 func _aim() -> Dictionary:
-	var h: Dictionary = HOURS[hour()]
+	var h: Dictionary = (GRIM if set_.grim else HOURS)[hour()]
 	var name_: String = set_.sky if SKIES.has(set_.sky) else TURNS[_turn % TURNS.size()]
 	var d := h.duplicate()
 	d.merge(SKIES[name_])
+	if not d.has("up"):
+		d.up = 0.0
 	d.pitch = h.sun[0]
 	d.yaw = h.sun[1]
 	d.erase("sun")
@@ -205,7 +277,17 @@ func changed(at_once := false) -> void:
 	v.msaa_3d = Viewport.MSAA_4X if k < 2 else Viewport.MSAA_2X
 	_post.set_shader_parameter("k", float(k))
 	_post.set_shader_parameter("hatch", 1.0 if set_.hatch else 0.0)
-	_edges.visible = set_.outline
+	_edges.visible = set_.outline or set_.grim
+	_edge.set_shader_parameter("line", 0.0 if not set_.outline else .82 if set_.grim else .72)
+	_edge.set_shader_parameter("from", .26 if set_.grim else .16)
+	_edge.set_shader_parameter("to", .75 if set_.grim else .5)
+	_post.set_shader_parameter("grim", 1.0 if set_.grim else 0.0)
+	_sky.set_shader_parameter("plain", .82 if set_.grim else 0.0)
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if set_.grim else Environment.TONE_MAPPER_ACES
+	_env.ssao_intensity = 1.0 if set_.grim else 3.2
+	_up.visible = set_.grim
+	Mo.calm(set_.grim)
+	g.land.grimy(set_.grim)
 	_env.glow_enabled = set_.bloom
 	_camp.visible = set_.fire
 	_fire2.visible = set_.fire and _fires.size() > 1
@@ -223,6 +305,11 @@ func _light() -> void:
 	_sun.light_angular_distance = .6
 	_sun.light_volumetric_fog_energy = 2.2
 	add_child(_sun)
+	_up.rotation.x = -PI / 2
+	_up.light_specular = 0.0
+	_up.light_volumetric_fog_energy = 0.0
+	_up.visible = false
+	add_child(_up)
 	var s := Shader.new()
 	s.code = """shader_type sky;
 uniform vec3 top : source_color;
@@ -232,6 +319,7 @@ uniform float cover = .5;
 uniform float flash = 0.0;
 uniform float disc = 0.0;
 uniform float t = 0.0;
+uniform float plain = 0.0;
 uniform vec3 sun;
 uniform sampler2D n : filter_linear_mipmap, repeat_enable;
 void sky() {
@@ -266,7 +354,7 @@ void sky() {
 		c = mix(c, cl, k * .93 * (1.0 - eye * .85));
 		c += vec3(.62, .7, .85) * flash * (.25 + m * .9);
 	}
-	COLOR = c;
+	COLOR = mix(c, mix(low, top, smoothstep(.02, .7, y)) + vec3(.3) * flash, plain * (1.0 - .6 * clamp(disc - 1.0, 0.0, 1.0)));
 }"""
 	_sky.shader = s
 	var n := FastNoiseLite.new()
@@ -353,6 +441,13 @@ func _screen() -> void:
 	s.code = """shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D dt : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float line = .72;
+uniform float from = .16;
+uniform float to = .5;
+uniform vec3 fog : source_color;
+uniform float haze = 0.0; // 0: none, as in the clean look. Otherwise it starts at near and is thick at end
+uniform float near = 34.0;
+uniform float end = 86.0;
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 float z(vec2 uv, mat4 m) {
 	vec4 v = m * vec4(uv * 2.0 - 1.0, texture(dt, uv).r, 1.0);
@@ -364,8 +459,11 @@ void fragment() {
 	float e = max(z(SCREEN_UV + vec2(p.x, 0.0), INV_PROJECTION_MATRIX) + z(SCREEN_UV - vec2(p.x, 0.0), INV_PROJECTION_MATRIX),
 		z(SCREEN_UV + vec2(0.0, p.y), INV_PROJECTION_MATRIX) + z(SCREEN_UV - vec2(0.0, p.y), INV_PROJECTION_MATRIX)) - 2.0 * m;
 	e *= min(1.0, 9.0 / m);
-	ALBEDO = vec3(0.0);
-	ALPHA = .72 * smoothstep(.16, .5, e) * smoothstep(60.0, 25.0, m);
+	float ink = line * smoothstep(from, to, e) * smoothstep(60.0, 25.0, m);
+	float h = haze * smoothstep(near, end, m) * step(texture(dt, SCREEN_UV).r, .999999);
+	h = h * h * .25 + h * .75;
+	ALPHA = 1.0 - (1.0 - ink) * (1.0 - h);
+	ALBEDO = fog * h / max(ALPHA, .001);
 }"""
 	_edge.shader = s
 	_edge.render_priority = -100
@@ -383,6 +481,7 @@ uniform float k = 3.0;
 uniform float hatch = 1.0;
 uniform float drain = .4;
 uniform float lens = 1.0;
+uniform float grim = 0.0;
 uniform float contrast = 1.1;
 uniform float ink = 0.0;
 uniform float t = 0.0;
@@ -411,12 +510,12 @@ void fragment() {
 	}
 	if (lens > .01) {
 		vec2 q = SCREEN_UV - .5;
-		a *= 1.0 - smoothstep(.12, .62, dot(q, q) * 1.25) * .6 * lens;
-		a += (rnd(cell + floor(t * 12.0) * 7.13) - .5) * .022;
+		a *= grim > .5 ? 1.0 - dot(q, q) * .8 * lens : 1.0 - smoothstep(.12, .62, dot(q, q) * 1.25) * .6 * lens;
+		a += (rnd(cell + floor(t * 12.0) * 7.13) - .5) * .022 * (1.0 - grim);
 	}
 	if (k > 1.5) {
 		float d = (b2(c) * 4.0 + b2(c * .5)) / 16.0;
-		a = floor(a * 20.0 + d * .85 + .08) / 20.0;
+		a = grim > .5 ? floor(a * 14.0 + d * .8 + .1) / 14.0 : floor(a * 20.0 + d * .85 + .08) / 20.0;
 	}
 	if (ink > .01) {
 		vec3 p = mix(vec3(step(.13 + .05 * rnd(cell.yy), l)) * vec3(.93, .9, .84), vec3(.62, .015, .02), red);
@@ -634,12 +733,19 @@ func _show() -> void:
 	_env.ambient_light_energy = n.amb_e * (1.0 - n.cover * .15) + fl * .4 + (.35 if flat else 0.0)
 	# while you build you must see what you do
 	var build: bool = g.mode != "play"
-	_env.tonemap_exposure = (1.4 if build else 1.2) * set_.bright
+	_env.tonemap_exposure = ((1.3 if build else 1.2) if set_.grim else 1.4 if build else 1.2) * set_.bright
+	_up.light_energy = n.up
+	_up.light_color = n.amb
+	_edge.set_shader_parameter("haze", 1.0 if set_.grim and not flat else 0.0)
+	_edge.set_shader_parameter("fog", n.fog)
+	var clear := pow(.009 / n.thick, .6)
+	_edge.set_shader_parameter("near", 34.0 * clear)
+	_edge.set_shader_parameter("end", 86.0 * minf(1.1, clear))
 	_env.background_mode = Environment.BG_COLOR if flat else Environment.BG_SKY
 	_env.background_color = n.low * .6
 	_post.set_shader_parameter("lens", (.4 if build else 1.0) if set_.lens else 0.0)
 	_post.set_shader_parameter("contrast", n.contrast)
-	_env.fog_enabled = not flat
+	_env.fog_enabled = not flat and not set_.grim
 	_env.fog_light_color = n.fog
 	_env.fog_density = n.thick * n.haze
 	_env.volumetric_fog_enabled = set_.shafts and not flat

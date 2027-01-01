@@ -2,7 +2,7 @@
 
 ## What the owner wants
 - Name: **Hermitage**. Never "Grimworld" or "Troll Trap". A passion project; a game jam (end of January 2027) is secondary.
-- Open world, most likely generated, solo or co-op. Mood: brutal, Berserk-like. Detail level aimed for: roughly Valheim. Current graphics are placeholders and will be overhauled later.
+- Open world, most likely generated, solo or co-op. Mood: brutal, Berserk-like. Detail level aimed for: roughly Valheim. Current models are placeholders. The look to aim for is the grimy one of the browser version: dark, muddy, big pixels.
 - Damage like Dwarf Fortress: body parts, organs, bleeding, pain. No health bar. Determination decides how long someone keeps fighting. Tripping stays, because it is funny.
 - Building like Besiege. In survival it should work like The Forest: a ghost plan, filled log by log.
 - Combat like Mordhau / Mount & Blade: strike and guard by direction. Gaps in armour are real places you can aim at.
@@ -17,6 +17,7 @@
 ## Working rules
 - Read only the files you need.
 - Use the prototype folder (the browser version: the .js files and index.html next to this file) only for the feature we're working on.
+- Save everything to git (commit) before every change, without being asked. Uploading to GitHub only when the owner says so.
 - Keep tests short: one quick check per change.
 - Show only errors from Godot, not the full log.
 - Don't refactor things the owner didn't ask about.
@@ -39,8 +40,10 @@ Works:
 - Troll: tougher hide (`hide` in rules.gd), twice the blood, wounds close slowly, harder blows. Cuts only reach its flesh, stabs go deeper. It hunts whoever is nearest, men too, and they fight back. A raised guard facing it always catches the blow, but you are thrown back 2 to 3 m and tire; the second or third breaks the guard
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
+- Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
+
 Known problems:
-- In a raid one raider by the gate sometimes needs 17 s to reach you instead of 11
+- In the grimy look close branches are big flat triangles, and under dense trees it is darker than the 35% the owner asked for
 - Trees, grass and wooden weapons do not burn
 - Axles do not bend or snap under a load, they only break from blows, fire or torn joints. A rope does not wind onto a bare axle
 - The troll's skirt is stiff: its thighs can poke through on big steps. Its right shoulder shows a seam up close
@@ -51,7 +54,8 @@ Known problems:
 - Godot crashes when a test that loads the game quits, after all results are in (older than the axles)
 
 Next:
-- Nothing decided yet. The owner tries the tougher bones, cut throats, the knife's slash and the stronger troll, then says what feels wrong
+- The owner compares the two looks with F1 and says what is still off. Then maybe remove the clean one
+- The owner tries the tougher bones, cut throats, the knife's slash and the stronger troll, then says what feels wrong
 - Voice lines: to be made with the ElevenLabs plugin (two rugged voices), for men who shout, threaten and beg. The git tag `before-new-sounds` is the game with the old sounds
 - Sounds from the ElevenLabs website cost far fewer credits than from the plugin: cries come from the website (the owner makes them), the plugin is for speech. The free plan is non-commercial and asks for credit
 - Not brought over from the browser version yet: animals, gathering, crafting, saving a game, strength training, the guided build

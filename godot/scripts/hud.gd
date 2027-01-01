@@ -74,7 +74,7 @@ func _ready() -> void:
 	_build_left()
 	_build_right()
 	_build_me()
-	_root.add_child(Ui.keys([["WASD", "move"], ["Shift", "sprint"], ["Ctrl", "sneak"], ["Space", "jump"], ["E", "take"], ["Mouse + click", "strike from that side"], ["Wheel up", "stab"], ["Wheel down", "from above"], ["Hold right click", "move your shield"], ["Q", "kick"], ["C", "push"], ["Hold G", "throw"], ["Shift + G", "throw shield"], ["H", "bandage"], ["J", "splint"], ["N", "sleep by a fire"], ["B", "first person"], ["F", "crank"], ["X", "drop weapon"], ["Shift + X", "drop shield"], ["R", "put away, draw"], ["T", "torch"], ["Hold Z", "earth on a fire"], ["1 2 3", "foes"], ["V", "insides"], ["L", "lantern"], ["Tab", "free mouse"], ["Esc", "build"]]))
+	_root.add_child(Ui.keys([["WASD", "move"], ["Shift", "sprint"], ["Ctrl", "sneak"], ["Space", "jump"], ["E", "take"], ["Mouse + click", "strike from that side"], ["Wheel up", "stab"], ["Wheel down", "from above"], ["Hold right click", "move your shield"], ["Q", "kick"], ["C", "push"], ["Hold G", "throw"], ["Shift + G", "throw shield"], ["H", "bandage"], ["J", "splint"], ["N", "sleep by a fire"], ["B", "first person"], ["F", "crank"], ["X", "drop weapon"], ["Shift + X", "drop shield"], ["R", "put away, draw"], ["T", "torch"], ["Hold Z", "earth on a fire"], ["1 2 3", "foes"], ["V", "insides"], ["L", "lantern"], ["F1", "old or new look"], ["Tab", "free mouse"], ["Esc", "build"]]))
 	_inv.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_inv.offset_left = 306
 	_inv.offset_right = -290

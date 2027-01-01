@@ -241,7 +241,7 @@ void fragment(){
 
 
 ## copies in squares, each square drawn only between these two distances
-func _strew(mesh: Mesh, m: Material, at_: Array, from: float, to: float, shadow := true, side := 28.0) -> void:
+func _strew(mesh: Mesh, m: Material, at_: Array, from: float, to: float, shadow := true, side := 28.0, into: Node3D = self) -> void:
 	var by := {}
 	for t in at_:
 		var k := Vector2i((Vector2(t.origin.x, t.origin.z) / side).floor())
@@ -265,7 +265,7 @@ func _strew(mesh: Mesh, m: Material, at_: Array, from: float, to: float, shadow 
 		mi.visibility_range_end = to
 		if not shadow:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		into.add_child(mi)
 
 
 func _bump(x: float, z: float, r: float) -> void:
@@ -300,6 +300,7 @@ func _trees() -> void:
 			rock.call(den.x + cos(a) * 7.5, den.z + sin(a) * 7.5, _rng.randf_range(1.3, 2.3), i % 3)
 	var trunk := []
 	var low := []
+	var kinds := {}
 	var g := 4.3
 	var k := int(190.0 / g)
 	for j in range(-k, k + 1):
@@ -313,15 +314,22 @@ func _trees() -> void:
 			if around(Vector3(x, 0, z)).any(func(t): return Vector2(t.x - x, t.y - z).length() < t.z + .8):
 				continue
 			var s := _rng.randf_range(.75, 1.55)
-			_bump(x, z, .24 * s)
 			var b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.BACK, _rng.randf_range(-.05, .05))
+			var tall := _rng.randf_range(.85, 1.2)
+			var gap := _gap.get_noise_2d(x, z)
+			if gap > .2 and r < 140.0: # holes in the forest. The rim stays closed
+				continue
+			_bump(x, z, .24 * s)
 			trunk.append(Transform3D(b.scaled(Vector3(s, s, s)), on(x, z)))
-			low.append(Transform3D(b.scaled(Vector3(s, s * _rng.randf_range(.85, 1.2), s)), on(x, z)))
+			low.append(Transform3D(b.scaled(Vector3(s, s * tall, s)), on(x, z)))
+			_sort(kinds, low[-1], gap, (i + 60) * 131 + j)
 	var wood := Mo.mat(0x3d3128, "wood")
 	var leaf := _leaf(Color(.075, .1, .055), .05)
-	_strew(_trunk(), wood, trunk, 0.0, 78.0)
-	_strew(_needles(), leaf, low, 0.0, 78.0)
-	_strew(_far_tree(), _leaf(Color(.06, .08, .046), 0.0), low, 78.0, 290.0, false)
+	for q in kinds: # further out the haze hides everything
+		_strew(_old_tree(q.x, q.y), _old_mat(), kinds[q], 0.0, 112.0, true, 28.0, _grim)
+	_strew(_trunk(), wood, trunk, 0.0, 78.0, true, 28.0, _clean)
+	_strew(_needles(), leaf, low, 0.0, 78.0, true, 28.0, _clean)
+	_strew(_far_tree(), _leaf(Color(.06, .08, .046), 0.0), low, 78.0, 290.0, false, 28.0, _clean)
 	for i in 3:
 		_strew(Mo.rock(i + 1), Mo.mat([0x5c5a52, 0x55504a, 0x666357][i], "stone"), rocks[i], 0.0, 150.0)
 	var fern := []
@@ -332,7 +340,7 @@ func _trees() -> void:
 			continue
 		var s := _rng.randf_range(.6, 1.35)
 		fern.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), on(x, z)))
-	_strew(_fern(), _leaf(Color(.085, .12, .045), .05), fern, 0.0, 62.0, false)
+	_strew(_fern(), _leaf(Color(.085, .12, .045), .05), fern, 0.0, 62.0, false, 28.0, _clean)
 
 
 ## a pine far away: four ragged skirts
@@ -389,7 +397,9 @@ func _grass() -> void:
 			continue
 		var k := _rng.randf_range(.7, 1.7)
 		at_.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(k, k, k)), on(x, z)))
-	_strew(_tuft(), _leaf(Color(.17, .18, .075), .12), at_, 0.0, 48.0, false, 20.0)
+	_strew(_tuft(), _leaf(Color(.17, .18, .075), .12), at_, 0.0, 48.0, false, 20.0, _clean)
+	# every sixth of them is a stiff tuft of the grimy look
+	_strew(_old_tuft(), _old_mat(), range(0, at_.size(), 6).map(func(i): return at_[i]), 0.0, 60.0, false, 20.0, _grim)
 
 
 ## every tree and boulder near this spot: x, z, radius

@@ -7,6 +7,7 @@ const S := preload("res://scripts/solver.gd")
 
 static var _mats := {}
 static var _noise := {}
+static var _grains := {}
 
 
 # ---------------------------------------------------------------- materials
@@ -17,24 +18,48 @@ static var _wet := 0.0
 static func _tex(kind: String) -> Texture2D:
 	if _noise.has(kind):
 		return _noise[kind]
+	_noise[kind] = ImageTexture.create_from_image(_grain(kind, _calm))
+	return _noise[kind]
+
+
+static var _calm := false
+
+
+## the grimy look wants plain wood and stone, without stripes. What is already built changes too
+static func calm(on: bool) -> void:
+	if on == _calm:
+		return
+	_calm = on
+	for k in ["wood", "stone", "metal"]:
+		if _noise.has(k):
+			_noise[k].update(_grain(k, on))
+
+
+static func _grain(kind: String, soft: bool) -> Image:
+	var id := "%s%s" % [kind, soft]
+	if _grains.has(id):
+		return _grains[id]
+	soft = soft and kind in ["wood", "stone", "metal"]
 	var n := FastNoiseLite.new()
 	n.seed = kind.hash() & 0xffff
 	n.frequency = .02 if kind == "cloth" else .012
 	n.fractal_octaves = 5
 	# the noise repeats without a seam, so no squares show
-	var sq := n.get_seamless_image(256, 64 if kind == "wood" else 256, false, false, .35, true)
+	var sq := n.get_seamless_image(256, 64 if kind == "wood" and not soft else 256, false, false, .35, true)
 	sq.resize(256, 256, Image.INTERPOLATE_CUBIC)
 	var im := Image.create(256, 256, false, Image.FORMAT_RGB8)
 	for y in 256:
 		for x in 256:
 			var v := sq.get_pixel(x, y).r * 2.0 - 1.0
 			var c := clampf(.82 + v * (.55 if kind in ["wood", "stone"] else .28), .4, 1.0)
+			if soft:
+				c = .92 + v * (.2 if kind == "stone" else .1)
 			if kind == "cloth":
 				c *= .9 if (x + y) % 4 < 2 else 1.0
 			im.set_pixel(x, y, Color(c, c, c))
 	im.generate_mipmaps()
-	_noise[kind] = ImageTexture.create_from_image(im)
-	return _noise[kind]
+	_grains[id] = im
+	return im
 
 
 static func mat(c: int, kind := "wood") -> StandardMaterial3D:

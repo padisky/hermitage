@@ -13,9 +13,14 @@ var _props := Node3D.new() ## graves, dead trees, crows: only to look at
 var _alive := 0 ## how many of the trunks belong to living trees
 var _dead: Array[Vector3] = []
 var far := StandardMaterial3D.new() ## the shape of the keep
+var _clean := Node3D.new() ## trees and grass of the clean look
+var _grim := Node3D.new() ## trees and grass of the grimy look. They stand on the same spots
 
 
 func _ready() -> void:
+	_grim.visible = false
+	add_child(_clean)
+	add_child(_grim)
 	_floor()
 	_trees()
 	_grass()
@@ -47,9 +52,22 @@ uniform int count = 0;
 uniform float wet = 0.0;
 uniform float white = 0.0;
 uniform float t = 0.0;
+uniform float grim = 0.0;
 uniform sampler2D n : filter_linear_mipmap, repeat_enable;
 uniform sampler2D bump : hint_normal, filter_linear_mipmap, repeat_enable;
 varying vec3 w;
+float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
+vec3 web(vec3 c) { return pow(c, vec3(2.2)); }
+// light and dark by corners of a 2 m grid, drawn as triangles: the ground of the browser version
+float facet(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	float a = rnd(i + vec2(1.0, 0.0));
+	float b = rnd(i + vec2(0.0, 1.0));
+	if (f.x + f.y < 1.0) { float o = rnd(i); return o + f.x * (a - o) + f.y * (b - o); }
+	float c = rnd(i + 1.0);
+	return c + (1.0 - f.x) * (b - c) + (1.0 - f.y) * (a - c);
+}
 void vertex(){ w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	for (int i = 0; i < count; i++) if (w.x > pits[i].x && w.x < pits[i].y && w.z > pits[i].z && w.z < pits[i].w) discard;
@@ -72,6 +90,18 @@ void fragment(){
 	float cliff = smoothstep(.3, .75, COLOR.b + (b - .5) * .7);
 	col = mix(col, vec3(.15, .145, .135) * (.45 + .6 * b + .5 * c), cliff);
 #endif
+	if (grim > .5) {
+		float q = .75 * smoothstep(.45, .62, a);
+		col = mix(web(vec3(.27, .282, .2)), web(vec3(.325, .29, .195)), q);
+#ifdef HILLS
+		col = mix(col, web(vec3(.45, .39, .29)), path);
+		col = mix(col, web(vec3(.341, .282, .184)), bank);
+		col = mix(col, web(vec3(.404, .388, .361)), cliff);
+#else
+		col = mix(mix(web(vec3(.43, .39, .27)), web(vec3(.395, .39, .265)), smoothstep(3.0, 10.0, length(w.xz) + (a - .5) * 12.0)), col, smoothstep(12.0, 16.0, length(w.xz) + (a - .5) * 5.0));
+#endif
+		col *= .74 + .36 * facet(w.xz * .5) + .1 * c;
+	}
 	// rain darkens the earth and stands in the hollows
 	float pool = smoothstep(.5, .4, a * .62 + b * .38) * smoothstep(.45, 1.0, wet);
 	col *= mix(1.0, .5, wet) * mix(1.0, .35, pool);
@@ -89,6 +119,13 @@ void fragment(){
 	SPECULAR = mix(.35, .6, pool);
 	NORMAL_MAP = mix(n1, n2, pool);
 	NORMAL_MAP_DEPTH = mix(1.3, .6, s);
+	if (grim > .5) {
+		vec3 flat_ = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		NORMAL = dot(flat_, NORMAL) < 0.0 ? -flat_ : flat_;
+		NORMAL_MAP_DEPTH = pool * .5;
+		ROUGHNESS = mix(1.0, ROUGHNESS, max(pool, wet * .6));
+		SPECULAR = mix(.1, .6, pool);
+	}
 }"""
 	if hills:
 		s.code = s.code.replace("render_mode diffuse_burley;", "render_mode diffuse_burley;\n#define HILLS")
@@ -160,6 +197,7 @@ func _trees() -> void:
 	var trunk := []
 	var low := []
 	var rocks := []
+	var kinds := {}
 	for i in 620:
 		var r := CLEAR + 1.5 + pow(rng.randf(), 1.25) * 75.0
 		var a := rng.randf() * TAU
@@ -172,14 +210,244 @@ func _trees() -> void:
 		if trunks.any(func(t): return Vector2(t.x - x, t.y - z).length() < 1.7):
 			continue
 		var s := rng.randf_range(.75, 1.5)
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, rng.randf_range(-.05, .05))
+		var tall := rng.randf_range(.85, 1.2)
+		var gap := _gap.get_noise_2d(x, z)
+		if gap > .22: # a hole in the forest, in both looks: you bump into the same trees
+			continue
 		if r < EDGE + 2.0:
 			trunks.append(Vector3(x, z, .24 * s))
-		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, rng.randf_range(-.05, .05))
 		trunk.append(Transform3D(b.scaled(Vector3(s, s, s)), Vector3(x, 0, z)))
-		low.append(Transform3D(b.scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, 0, z)))
-	_many(_trunk(), Mo.mat(0x3d3128, "wood"), trunk)
-	_many(_needles(), _leaf(Color(.075, .1, .055), .05), low)
+		low.append(Transform3D(b.scaled(Vector3(s, s * tall, s)), Vector3(x, 0, z)))
+		_sort(kinds, low[-1], gap, i)
+	_many(_trunk(), Mo.mat(0x3d3128, "wood"), trunk, true, _clean)
+	_many(_needles(), _leaf(Color(.075, .1, .055), .05), low, true, _clean)
+	for k in kinds:
+		_many(_old_tree(k.x, k.y), _old_mat(), kinds[k], true, _grim)
 	_many(Mo.rock(2), Mo.mat(0x5c5a52, "stone"), rocks)
+	# small stones lying about, a tent and a few stakes, as in the browser version
+	var small := []
+	for i in 40:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(9.0, 18.0)
+		var s := rng.randf_range(.12, .4)
+		small.append(Transform3D(Basis(Vector3(rng.randf(), 1, rng.randf()).normalized(), rng.randf() * TAU).scaled(Vector3(s * 1.2, s * .8, s)), Vector3(cos(a) * r, s * .2, sin(a) * r)))
+	_many(Mo.rock(4), Mo.mat(0x6d6a62, "stone"), small, false, _grim)
+	var tent := CylinderMesh.new()
+	tent.top_radius = 0.0
+	tent.bottom_radius = 1.7
+	tent.height = 2.3
+	tent.radial_segments = 4
+	tent.rings = 0
+	Mo.add(self, _facets(tent), Mo.mat(0x7d6a4e, "cloth"), Vector3(-14.8, 1.1, -4.4), Vector3(0, .8, 0))
+	trunks.append(Vector3(-14.8, -4.4, 1.3))
+	for i in 9:
+		var a := 2.15 + i * .1
+		Mo.add(self, Mo.cyl(.02, .15, 2.2, 6), Mo.mat(0x5a4836, "wood"), Vector3(cos(a) * 16.6, .9, sin(a) * 16.6), Vector3(0, 0, .25))
+
+
+var _gap := _gaps()
+var _old_m: ShaderMaterial = null
+
+
+static func _gaps() -> FastNoiseLite:
+	var f := FastNoiseLite.new()
+	f.seed = 5
+	f.frequency = .045
+	f.fractal_octaves = 2
+	return f
+
+
+## which tree of the grimy look stands here: 0 a spruce, 1 a crooked pine with a flat top, 2 a dead one
+func _sort(kinds: Dictionary, t: Transform3D, gap: float, i: int) -> void:
+	var q := fposmod(sin(i * 12.9898 + 4.1) * 43758.5, 1.0)
+	var k := 2 if q < .1 + maxf(0.0, gap) * .9 else 1 if q > .84 + gap * .5 else 0
+	var v := Vector2i(k, i % 2)
+	if not kinds.has(v):
+		kinds[v] = []
+	kinds[v].append(t)
+
+
+## every face gets its own light
+func _facets(m: Mesh) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for v in m.get_faces():
+		st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## the material of all trees and grass of the grimy look. The corners carry the colour; alpha says how much the wind moves them
+func _old_mat() -> ShaderMaterial:
+	if _old_m:
+		return _old_m
+	var s := Shader.new()
+	s.code = """shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+uniform float wind = 1.0;
+uniform float white = 0.0;
+varying float up;
+void vertex(){
+	vec3 w = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	up = NORMAL.y;
+	float k = COLOR.a * (length(VERTEX.xz) + VERTEX.y * .1) * (.4 + wind * .8);
+	VERTEX.x += (sin(TIME * 1.3 + w.x + w.z * .7 + VERTEX.y) + wind * .35) * .05 * k;
+	VERTEX.z += cos(TIME * 1.1 + w.z + VERTEX.y * .7) * .035 * k;
+}
+void fragment(){
+	ALBEDO = mix(pow(COLOR.rgb, vec3(2.2)), vec3(.5, .52, .56), white * .8 * smoothstep(.45, .85, up));
+	if (!FRONT_FACING && COLOR.a > .5) NORMAL = -NORMAL; // needles are light from both sides
+	ROUGHNESS = 1.0;
+}"""
+	_old_m = ShaderMaterial.new()
+	_old_m.shader = s
+	_leaves.append(_old_m)
+	return _old_m
+
+
+static func _tint(st: SurfaceTool, rng: RandomNumberGenerator, c: int, by: float, sway: float) -> void:
+	var x := Color.hex((c << 8) | 0xff) * (1.0 - by + rng.randf() * 2.0 * by)
+	x.a = sway
+	st.set_color(x)
+
+
+func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, leaf := false) -> void:
+	var n := (c - a).cross(b - a).normalized()
+	if leaf: # needles take their light mostly from above
+		n = Vector3(n.x * .45, absf(n.y) * .6 + .5, n.z * .45).normalized()
+	for v in [a, b, c]:
+		st.set_normal(n)
+		st.add_vertex(v)
+
+
+## a trunk or a branch from a to b
+func _stick(st: SurfaceTool, rng: RandomNumberGenerator, a: Vector3, b: Vector3, r0: float, r1: float, n: int, c: int, by := .12) -> void:
+	var d := (b - a).normalized()
+	var x := d.cross(Vector3.RIGHT if absf(d.x) < .8 else Vector3.UP).normalized()
+	var z := x.cross(d)
+	for i in n:
+		var u := x * cos(i * TAU / n) + z * sin(i * TAU / n)
+		var w := x * cos((i + 1) * TAU / n) + z * sin((i + 1) * TAU / n)
+		_tint(st, rng, c, by, 0.0)
+		for q in [[a + u * r0, b + u * r1, a + w * r0], [a + w * r0, b + u * r1, b + w * r1]]:
+			if (q[2] - q[0]).cross(q[1] - q[0]).dot(u + w) < 0.0:
+				q = [q[0], q[2], q[1]]
+			_tri(st, q[0], q[1], q[2])
+
+
+## the trees of the browser version, rebuilt: stacked fans of needles, or a crooked trunk with or without a crown
+func _old_tree(kind: int, v: int) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = kind * 31 + v * 7 + 3
+	var bark: int = [0x2f2620, 0x3a3027, 0x4b453d][kind]
+	if kind == 0:
+		_stick(st, rng, Vector3(0, -.2, 0), Vector3(0, .5, 0), .2, .145, 9, bark)
+		_stick(st, rng, Vector3(0, .5, 0), Vector3(.04, 4.4, .03), .145, .09, 7, bark)
+		_stick(st, rng, Vector3(.04, 4.4, .03), Vector3(0, 9.4, 0), .09, .012, 4, bark)
+		for i in 9: # dead twigs below
+			var a := rng.randf() * TAU
+			var y := 1.0 + rng.randf() * 1.8
+			var l := .25 + rng.randf() * .6
+			_stick(st, rng, Vector3(cos(a) * .1, y, sin(a) * .1), Vector3(cos(a) * l, y - .1 - rng.randf() * .15, sin(a) * l), .022, .004, 3, 0x37302a)
+		var part := 0
+		for k in 19:
+			var n := 10 - int(k / 3.2)
+			var l := .35 + 1.75 * pow((1.0 - k / 19.0) * (.72 if k < 2 else 1.0), .8)
+			for i in n:
+				var a := (i + rng.randf() * .7) / n * TAU + k * 1.3
+				var q := l * (.65 + rng.randf() * .6)
+				var dr := -.32 * q - .12 - rng.randf() * .2
+				var w := .09 + .13 * q
+				var d := Vector3(cos(a), 0, sin(a))
+				var s := Vector3(-d.z, 0, d.x)
+				var o := Vector3(0, 3.05 + k * .34, 0)
+				var p := [o + d * .03 + Vector3(0, .1, 0), o + d * q * .55 + s * w + Vector3(0, dr * .35 - .16, 0), o + d * q + Vector3(0, dr, 0), o + d * q * .55 - s * w + Vector3(0, dr * .35 - .16, 0), o + d * q * .6 + Vector3(0, dr * .35 + .05, 0), o + d * q * .5 + Vector3(0, dr * .3 - .34, 0)]
+				for f in [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 5, 1], [2, 3, 5]]:
+					_tint(st, rng, [0x2e3222, 0x383c29, 0x43442e][part % 3], .2, 1.0)
+					_tri(st, p[f[0]], p[f[1]], p[f[2]], true)
+					part += 1
+	else:
+		for i in 5: # roots
+			var a := i * 1.31 + rng.randf()
+			_stick(st, rng, Vector3(cos(a) * .44, -.16, sin(a) * .44), Vector3(cos(a) * .1, .45, sin(a) * .1), .1, .07, 4, bark)
+		_stick(st, rng, Vector3(0, -.2, 0), Vector3(.1, 1.7, .05), .24, .2, 8, bark)
+		var crown := []
+		var lean := Vector3(rng.randf_range(-.3, .3), 1, rng.randf_range(-.3, .3)).normalized()
+		_grow(st, rng, Vector3(.1, 1.7, .05), lean, 2.9 if kind == 1 else 2.2, .19, 0, bark, crown)
+		if kind == 1:
+			for p in crown:
+				if rng.randf() > .25:
+					_clump(st, rng, p, .42 + rng.randf() * .4, [0x46452b, 0x3e4227, 0x50492c][rng.randi() % 3])
+	return st.commit()
+
+
+func _grow(st: SurfaceTool, rng: RandomNumberGenerator, a: Vector3, d: Vector3, l: float, r: float, k: int, bark: int, crown: Array) -> void:
+	var b := a + d * l
+	_stick(st, rng, a, b, r, r * .66, 4 if k > 1 else 6, bark)
+	if k >= 3 or r < .02:
+		crown.append(b)
+		return
+	var n := (3 if rng.randf() < .4 else 2) if k else 4
+	for i in n:
+		var t := i * TAU / n + rng.randf() * 1.6
+		var s := .75 if k else .95
+		var e := Vector3(d.x * .55 + cos(t) * s, d.y * .55 + .28 + rng.randf() * .45 - (.5 if rng.randf() < .25 else 0.0), d.z * .55 + sin(t) * s).normalized()
+		_grow(st, rng, b, e, l * (.62 if k else .46) * (.75 + rng.randf() * .5), r * .62, k + 1, bark, crown)
+	if k:
+		crown.append(b)
+
+
+## a flat ragged lump of needles
+func _clump(st: SurfaceTool, rng: RandomNumberGenerator, p: Vector3, r: float, c: int) -> void:
+	var ring := []
+	for y in [-.55, .5]:
+		var l := []
+		for i in 7:
+			var a := (i + (.5 if y > 0 else 0.0)) * TAU / 7.0
+			var q := r * rng.randf_range(.7, 1.3)
+			l.append(p + Vector3(cos(a) * q * 1.15, y * r * rng.randf_range(.35, .8), sin(a) * q * 1.15))
+		ring.append(l)
+	var top := p + Vector3(0, r * .6, 0)
+	var low := p - Vector3(0, r * .5, 0)
+	for i in 7:
+		var j := (i + 1) % 7
+		for f in [[top, ring[1][j], ring[1][i]], [low, ring[0][i], ring[0][j]], [ring[0][i], ring[1][i], ring[0][j]], [ring[0][j], ring[1][i], ring[1][j]]]:
+			if (f[2] - f[0]).cross(f[1] - f[0]).dot((f[0] + f[1] + f[2]) / 3.0 - p) < 0.0:
+				f = [f[0], f[2], f[1]]
+			_tint(st, rng, c, .25, .25)
+			_tri(st, f[0], f[1], f[2])
+
+
+## a few stiff blades
+func _old_tuft() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2
+	for i in 5:
+		var d := Vector3(cos(i * 1.26), 0, sin(i * 1.26))
+		_stick(st, rng, d * .03, d * .17 + Vector3(0, .4 + .13 * (i % 3), 0), .024, .001, 3, 0x6a6440 if i % 2 else 0x53512f)
+	return st.commit()
+
+
+## a thin spike of dry grass
+func _spike(c: int) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	_stick(st, rng, Vector3(0, -.05, 0), Vector3(0, .4, 0), .055, .002, 4, c)
+	return st.commit()
+
+
+## the grimy look or the clean one. Only what is drawn changes, never where things stand
+func grimy(on_: bool) -> void:
+	_clean.visible = not on_
+	_grim.visible = on_
+	_ground.set_shader_parameter("grim", 1.0 if on_ else 0.0)
 
 
 func _trunk() -> Mesh:
@@ -275,7 +543,23 @@ func _grass() -> void:
 		var a := rng.randf() * TAU
 		var k := rng.randf_range(.7, 1.6)
 		at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k, k, k)), Vector3(cos(a) * r, 0, sin(a) * r)))
-	_many(_tuft(), _leaf(Color(.17, .18, .075), .12), at, false)
+	_many(_tuft(), _leaf(Color(.17, .18, .075), .12), at, false, _clean)
+	var tufts := []
+	var spikes := [[], []]
+	for i in 900:
+		var r := 5.0 + pow(rng.randf(), .6) * 48.0
+		var a := rng.randf() * TAU
+		var k := rng.randf_range(.8, 1.6)
+		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k, k, k)), Vector3(cos(a) * r, 0, sin(a) * r))
+		if i % 5 == 0:
+			t.origin = Vector3(cos(a), 0, sin(a)) * (4.0 + rng.randf() * 13.0)
+			t.basis = t.basis * .8
+			spikes[0 if i % 3 else 1].append(t)
+		else:
+			tufts.append(t)
+	_many(_old_tuft(), _old_mat(), tufts, false, _grim)
+	_many(_spike(0x6f6c42), _old_mat(), spikes[0], false, _grim)
+	_many(_spike(0x8a7d4e), _old_mat(), spikes[1], false, _grim)
 
 
 # ---------------------------------------------------------------- those who came before

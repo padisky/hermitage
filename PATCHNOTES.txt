@@ -262,3 +262,19 @@ CHANGED
 FIXED
 - A raised guard almost never counted against the troll
 - Some of the troll's sweeps passed through people close to it
+
+==============================================================================
+#23 - 1 January 2027 - The grimy look
+==============================================================================
+NEW
+- The dark, muddy look of the old web version is back, and is now the normal one
+- F1 switches between this grimy look and the clean look you had before, while
+  you build and while you play. Each one remembers its own settings
+- Crooked pines with flat tops and dead trees stand in the forest
+- A tent, stakes, small stones and stiff dry grass around the clearing
+CHANGED
+- The picture is drawn with 14 steps per colour, dark edge lines and darker
+  corners, under a flat grey sky. Far trees fade into a brown haze
+- Trees are dark olive, without light tips
+- Beams are plain brown, without black stripes (grimy look only)
+- The forest has gaps now, in both looks

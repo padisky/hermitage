@@ -216,7 +216,7 @@ func _panels() -> void:
 	_facts = Ui.text("", Ui.SOFT)
 	for c in [_what, _hint, _opts, _facts, _advice]:
 		v.add_child(c)
-	_root.add_child(Ui.keys([["WASD", "fly"], ["Space C", "up, down"], ["Shift", "faster"], ["Hold right mouse", "look"], ["Wheel", "nearer"], ["Middle mouse", "slide"], ["Alt + right mouse", "circle"], ["F", "show part or all"], ["Right click", "cancel"], ["0–9", "tools"], ["R", "turn"], ["Ctrl D", "copy"], ["Del", "delete"], ["Ctrl Z", "undo"], ["Enter", "run"]]))
+	_root.add_child(Ui.keys([["WASD", "fly"], ["Space C", "up, down"], ["Shift", "faster"], ["Hold right mouse", "look"], ["Wheel", "nearer"], ["Middle mouse", "slide"], ["Alt + right mouse", "circle"], ["F", "show part or all"], ["Right click", "cancel"], ["0–9", "tools"], ["R", "turn"], ["Ctrl D", "copy"], ["Del", "delete"], ["Ctrl Z", "undo"], ["F1", "old or new look"], ["Enter", "run"]]))
 	_root.add_child(Ui.title(_tip))
 
 

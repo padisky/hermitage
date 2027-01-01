@@ -23,7 +23,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/flames.gd | flames, smoke, embers, their light, black wood and burnt skin |
 | scripts/ui.gd | colours, letters and buttons of all panels |
 | scripts/land.gd, models.gd, fx.gd, sfx.gd, hud.gd | the look, the sound, the words |
-| scripts/look.gd | light, sky, weather, pixels, ink. `HOURS` and `SKIES` at the top hold all colours and strengths; `set_` the switches. Your own settings are kept in `user://look.cfg` |
+| scripts/look.gd | light, sky, weather, pixels, ink. `HOURS` and `SKIES` at the top hold all colours and strengths of the clean look, `GRIM` the hours of the grimy one; `set_` the switches of the look on screen, `other` those of the other. `use()` changes over. Your own settings are kept in `user://look.cfg` |
 | tools/cut_troll.py, cut_men.py, cutter.py, build_model.gd | cut the troll out of TrollTexture.fbx, and the body and six heads of the men out of BodyTexture.fbx and HeadTextures.fbx (needs Blender), and write models/troll.res and men.res. Hair and beards are grown by cut_men.py. How to run them stands at the top of each. `SHAPE` in models.gd is the outline of the cut body: clothes and armour follow it |
 | tools/make_sounds.py | makes the footsteps, the blows on flesh, wood and dull metal, rain, thunder and fire. `MY_STEPS` and `STEPS` in game.gd are how loud your own steps and those of others are |
 | tools/cut_voices.py | cuts the recordings in ../Sounds into single cries, chops and tears (man_*, hack, tear), needs Blender. Seconds and loudness stand at its top |
@@ -37,6 +37,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/arms.gd`: no arm goes through the body or round the back (add names of weapons or scenes, `-- where` shows each bad moment)
 - `--path godot --script res://tests/test_input.gd`: real mouse and keys, opens a window
 - `--path godot --script res://tests/shots.gd -- <folder>`: takes pictures
+- `--path godot --script res://tests/shots_look.gd -- <folder> [clearing close valley camp fps] [Dusk Night Eclipse]`: both looks side by side, with their brightness. Aim: about .32 on average in the clearing
 - `--path godot --script res://tests/shots_close.gd -- <folder>`: wounds up close, and a check that no surface is inside out
 - `--headless --path godot --script res://tests/hands.gd`: drop and throw the shield, put the weapon away and draw it. Names: drop throw close sheath
 - `--headless --path godot --script res://tests/voices.gd`: which cry comes when
@@ -58,6 +59,7 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - Wounds last: a limb that `hang`s is useless until `splint()` in fighter.gd. Splinted it works, weakly; two sleeps by a fire heal it. `sleep()` in game.gd does the rest: time of day, blood, pain, and everybody goes back to his place.
 - `bone`, `keen` and `hide` in rules.gd say how tough bones and the hide of the troll are. test_physics.gd sets them back to the browser version before it compares. `_target()` in mind.gd picks whom a called troll or man fights.
 - The troll's moves are in `MOVES` in troll.gd. Its arm and club are traced as they are drawn, so you can duck under a sweep. A sweep also breaks walls and machines. What it throws must not have `thrown` set, or it would spare you.
+- Trees: each look has its own set (`_clean` and `_grim` in land.gd), on the same spots and with the same trunks to bump into. `_gap` says where the forest has holes, `_sort()` which tree is crooked or dead.
 - Graves, dead trees, skulls, crows and the ruined keep are switched off: `SIGNS` at the top of land.gd brings them back.
 - Faces are painted by a shader, `face()` in models.gd. `_mimic()` in fighter.gd moves them: blinking, anger, screaming, dead eyes.
 - The game counts in 60 steps a second. `frame()` in game.gd draws the moments in between, so read positions from the bodies, never from the nodes.
