@@ -278,3 +278,15 @@ CHANGED
 - Trees are dark olive, without light tips
 - Beams are plain brown, without black stripes (grimy look only)
 - The forest has gaps now, in both looks
+
+==============================================================================
+#24 - 1 January 2027 - Hits you can hear
+==============================================================================
+CHANGED
+- Every cut now sounds like one of the recorded chops. The worse the wound, the
+  louder and deeper. Before, you only heard them when a bone broke
+- Stabs and pulling a weapon out sound like tearing flesh
+- The blood sound is about a quarter as loud, and stays under the blow
+- Breaking bones are quieter when a blade or a point breaks them
+REMOVED
+- The old cutting sounds on people and on the troll

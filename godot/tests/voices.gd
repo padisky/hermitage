@@ -11,10 +11,26 @@ var heard := []
 
 class Spy extends "res://scripts/sfx.gd":
 	var l: Array
+	var loud := {} ## how loud each sound was, in its loudest 50 ms
+	var _full := {}
 	func play(k: String, v := .7, at := Vector3.ZERO, pitch := 1.0, always := false) -> void:
 		if has(k):
 			l.append(k)
+			loud[k] = maxf(loud.get(k, 0.0), clampf(v * volume, 0.0, 1.6) * full(k))
 		super.play(k, v, at, pitch, always)
+
+	func full(k: String) -> float:
+		if not _full.has(k):
+			var w := FileAccess.get_file_as_bytes("res://sounds/%s_1.wav" % k)
+			var n := int(w.decode_u32(24) * .05)
+			var top := 0.0
+			for i in range(44, w.size() - n * 2, n * 2):
+				var e := 0.0
+				for j in range(i, i + n * 2, 2):
+					e += pow(w.decode_s16(j) / 32768.0, 2)
+				top = maxf(top, sqrt(e / n))
+			_full[k] = top
+		return _full[k]
 
 
 func _initialize() -> void:
@@ -51,6 +67,20 @@ func _initialize() -> void:
 		for b in g.sim.bodies.duplicate():
 			if b.pt.get("k", "") == "stone":
 				g.drop_thing(b)
+	# a hit: the recorded chop or the tearing is the loudest, and the blood stays well below it
+	for edged in [true, false]:
+		for q in [["forearm_L", 12.0], ["thigh_R", 60.0], ["chest", 150.0], ["belly", 250.0], ["forearm_L", 900.0]]:
+			var o = man()
+			spy.loud.clear()
+			blow(o, q[0], q[1], edged)
+			var main: float = spy.loud.get("hack" if edged else "tear", 0.0)
+			var t := ""
+			var ok := main > 0.0 and not spy.loud.has("cut") and not spy.loud.has("cutdeep")
+			for k in spy.loud:
+				t += "%s %.2f  " % [k, spy.loud[k]]
+				if not k.begins_with("man_"):
+					ok = ok and spy.loud[k] <= main * (.55 if k == "gush" else 1.05)
+			check(ok, "%s, %s, %d J: %s" % ["cut" if edged else "stab", q[0], q[1], t])
 	# wounds
 	var f = man()
 	blow(f, "forearm_L", 12.0)
@@ -121,7 +151,7 @@ func man():
 	return f
 
 
-func blow(f, part: String, joules: float) -> void:
+func blow(f, part: String, joules: float, edged := true) -> void:
 	var p = f.P[part]
 	var w: Dictionary = R.WEAPONS.axe.w.duplicate()
 	w.M = f.C.M
@@ -129,5 +159,5 @@ func blow(f, part: String, joules: float) -> void:
 	var n: Vector3 = -p.tf.basis.x
 	var pt: Vector3 = p.tf.origin - n * p.h.x
 	var h = f.strike_at(p, pt, w, 2.5, sqrt(2.0 * joules / 2.5), 0.0)
-	h.edged = true
+	h.edged = edged
 	f.land(p, null, w, pt, n, 2.5, sqrt(2.0 * joules / 2.5), h, {sharp = true, melee = true})

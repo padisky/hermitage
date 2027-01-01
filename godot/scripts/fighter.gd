@@ -1269,21 +1269,25 @@ func _hit_sound(p: Part, pt: Vector3, h: Dictionary) -> void:
 	var dull: bool = h.has("piece") and not h.pierced and not h.get("edged", false) and h.piece.kind in ["plate", "chain"]
 	if dull:
 		g.sfx.play("dullmetal", v, pt, r)
-	if h.pierced:
-		g.sfx.play(("cut" if h.get("edged", false) else "stab") + ("deep" if h.depth > C.D * .55 else ""), v, pt, r)
+	var edged: bool = h.get("edged", false)
+	var deep: bool = h.depth > C.D * .55
+	if h.pierced and edged: # every cut is one of the recorded chops. The worse it is, the louder and deeper
+		var bad := 3 if h.severed else 2 if brk else 1 if deep or crk else 0
+		g.sfx.play("hack", [.95, 1.2, 1.4, 1.7][bad], pt, r * [1.14, 1.0, .95, .9][bad] * randf_range(.94, 1.06))
+	elif h.pierced: # a point goes in: a short thud, and flesh that gives way
+		g.sfx.play("stabdeep" if deep else "stab", v * .3, pt, r)
+		g.sfx.play("tear", .9 if deep or brk else .65, pt, r * randf_range(1.15, 1.35))
 	elif not dull and (not h.has("piece") or h.E0 > 60.0):
 		g.sfx.play("smackdeep" if h.E0 > (3000.0 if troll else 170.0) else "smack", v, pt, r)
 	if brk:
-		g.sfx.play("bonebig" if h.E0 > (3200.0 if troll else 230.0) else "bone", minf(1.35, .8 + h.E0 / 500.0), pt, r)
+		# under a blade or a point it only adds to the recording
+		g.sfx.play("bonebig" if h.E0 > (3200.0 if troll else 230.0) else "bone", minf(1.35, .8 + h.E0 / 500.0) * (.35 if h.pierced else 1.0), pt, r)
 	elif crk:
-		g.sfx.play("bone", .5, pt, r * 1.2)
-	var edged: bool = h.get("edged", false)
-	if edged and (h.severed or brk): # through the bone, like a cleaver
-		g.sfx.play("hack", 1.5 if h.severed else 1.1, pt, r * randf_range(.9, 1.1))
+		g.sfx.play("bone", .25 if h.pierced else .5, pt, r * 1.2)
 	if h.severed:
 		_tear(pt, r)
 	if h.bleed > .2:
-		g.sfx.play("gush", minf(1.1, .55 + h.bleed), pt, r)
+		g.sfx.play("gush", minf(.3, .1 + h.bleed * .15), pt, r) # blood runs under the blow, never over it
 
 
 ## a wound does what it does: bleeding, pain, broken limbs, death. Returns true when the thing that hit is done

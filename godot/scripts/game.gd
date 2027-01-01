@@ -1260,8 +1260,8 @@ func pull_out(f: F, q: Dictionary) -> void:
 		return
 	var at: Vector3 = q.p.tf * q.l
 	var back := (f.pos() - t.pos()).normalized()
-	sfx.play("cut", .5 + q.k * 1.5, at, .72)
-	sfx.play("gush", .4 + q.k * 2.0, at, .9)
+	sfx.play("tear", minf(1.0, .5 + q.k), at, 1.2)
+	sfx.play("gush", minf(.3, .12 + q.k * .4), at, .9)
 	fx.spray(at, int(14 + q.k * 160.0), 1.7, -q.n + Vector3(0, .25, 0))
 	if not t.rag:
 		t.root.v += back * Vector3(1, 0, 1) * .9
