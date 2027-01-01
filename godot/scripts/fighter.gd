@@ -189,6 +189,7 @@ var kick := 0.0
 var aim := Vector3.ZERO
 var club: Node3D = null ## the troll's tree
 var holds = null ## whom it has in its hand
+var paws := {} ## the arms of a troll as real things: 1 the right one, with the club, -1 the left one
 var duck := 0.0 ## how far he crouches on purpose: to sneak, or to beg
 var stoop := 0.0 ## how far you bend down for a low blow
 var blade := {}
@@ -437,6 +438,50 @@ func push(p: Part, j: Vector3) -> void:
 	var t: Part = P.belly if p.leg else P.chest
 	if t != p and not p.loose and t.b and t.b.im > 0.0 and not t.loose:
 		sim.vpush(t.b, Vector3.ZERO, j - own_)
+
+
+## does he keep his feet when he is pushed like this? High up it topples him sooner
+func stands(j: Vector3, pt: Vector3) -> bool:
+	var hold_ := (2.35 if kind == "man" else 1.05) * pow(str, .25) * (1.25 if not guard.is_empty() else 1.0) * lerpf(1.25, .9, clampf((pt.y - y) / (1.5 * C.size), 0.0, 1.0))
+	return ((j * Vector3(1, 0, 1)).length() + .6 * maxf(0.0, -j.y)) / C.M < hold_
+
+
+## a push of so many kg m/s at this spot moves the whole body by its weight: nothing of it is lost.
+## He slides back, or it takes him off his feet and he flies. was: he already lay there before the blow
+func carry(j: Vector3, pt: Vector3, was := false) -> void:
+	var dv: Vector3 = j / C.M
+	dv.y = maxf(dv.y, -2.0) # the ground is in the way
+	if not rag:
+		if stands(j, pt):
+			root.v += dv * Vector3(1, 0, 1)
+			if dv.length() > 1.0:
+				shoved = maxf(shoved, .13 * dv.length())
+				stun = maxf(stun, .16 * dv.length())
+			return
+		limp(root.v)
+	var l := P.values().filter(func(p): return p.b and p.b.im > 0.0 and not p.loose)
+	var m := 0.0
+	var o := Vector3.ZERO
+	var V := Vector3.ZERO
+	for p in l:
+		m += p.m
+		o += p.b.p * p.m
+		V += p.b.v * p.m
+	if m <= 0.0:
+		return
+	o /= m
+	if not was: # part of it may be in him already
+		dv -= dv.normalized() * maxf(0.0, (V / m).dot(dv.normalized()))
+		dv += Vector3(0, (dv * Vector3(1, 0, 1)).length() * .25, 0) # his feet leave the ground
+	var spin: Vector3 = ((pt - o).cross(j) / (C.M * .17 * C.size * C.size)).limit_length(5.0)
+	for p in l:
+		p.b.v += dv + spin.cross(p.b.p - o)
+	wake()
+	if dv.length() > 2.5:
+		fell = true
+		vmax = 0.0
+		if not dead:
+			up = maxf(up, 1.3 + .12 * dv.length())
 
 
 ## limp limbs go along with the joint they hang from. Only what the joint speeds up or slows down swings them,
@@ -1354,6 +1399,10 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 			state[q.n] = q.state
 	var vc: float = m * v / (m + C.M)
 	var vel := Vector3(root.v.x + n.x * vc * .6, .2, root.v.z + n.z * vc * .6)
+	var falls: bool = vc > C.knock and not crawl
+	if o.has("j"):
+		vel = root.v
+		falls = not stands(o.j, pt)
 	_reel(p, h, n)
 	bleed += h.bleed + .7 * (.25 if man else 1.0) if h.severed else h.bleed * .6 if h.stuck else h.bleed
 	hurt = minf(1.0, hurt + h.E0 / C.E)
@@ -1377,7 +1426,7 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	if h.E0 > 900.0 or h.severed or end != "":
 		g.heavy(self)
 	var down := false if dead or crip else _injure(p, h, state, broken)
-	if not rag and (end != "" or down or (h.stuck and not light) or (vc > C.knock and not crawl)):
+	if not rag and (end != "" or down or (h.stuck and not light) or falls):
 		limp(vel)
 		if down and end == "":
 			up = maxf(up, 1.6)
@@ -1839,7 +1888,9 @@ func shoulder(k: int) -> Vector3:
 ## what he holds that can touch and be touched right now
 func tools() -> Array:
 	var l := []
-	if kind != "man" or rag or crawl or P.chest.gone:
+	if kind == "troll":
+		return Troll.tools(self)
+	if rag or crawl or P.chest.gone:
 		main_t = null if arm == "" else main_t
 		for t in [main_t, off_t]:
 			if t:
@@ -1874,7 +1925,9 @@ func tools() -> Array:
 
 ## the arms go where the things in the hands really are
 func follow() -> void:
-	if kind != "man" or rag or crawl:
+	if kind == "troll":
+		return Troll.follow(self)
+	if rag or crawl:
 		return
 	var sb: Basis = P.chest.tf.basis
 	if main_t and main_t.live:
@@ -2287,6 +2340,69 @@ func step(dt: float, go: Vector3) -> void:
 	gait += ((1.0 if goes > .25 else 0.0) - gait) * minf(1.0, dt * 8.0)
 
 
+var _hit_t := {} ## whom and what he flew into, and when
+
+
+## he flies through the air and something is in his way: trees and other people. Walls and machines the solver knows by itself
+func _crash(_dt: float) -> void:
+	var c: S.Body = P.chest.b
+	if not c or c.root or c.v.length_squared() < 9.0:
+		return
+	for t in g.land.around(c.p):
+		for n in ["chest", "belly", "head", "thigh_L", "thigh_R"]:
+			var p: Part = P[n]
+			if not p.b or p.b.im <= 0.0 or p.loose:
+				continue
+			var d := Vector2(p.b.p.x - t.x, p.b.p.z - t.y)
+			if d.length() > t.z + .13 * C.size or d.length() < .001:
+				continue
+			d = d.normalized()
+			var at := Vector3(d.x, 0, d.y)
+			var v := -p.b.v.dot(at)
+			if v <= 0.0:
+				continue
+			p.b.v += at * v * 1.2
+			if v > 3.0 and sim.time > _hit_t.get(t, -9.0):
+				_hit_t[t] = sim.time + .6
+				_slams(p, -at, v, "tree")
+				# the rest of the body stops as well, as far as it is soft
+				for m in P.values():
+					if m.b and m.b.im > 0.0 and not m.loose:
+						m.b.v += at * maxf(0.0, -m.b.v.dot(at)) * .55
+	for f in g.foes + [g.me]:
+		if f == self or not f.on or f.holds == self or sim.time < _hit_t.get(f, -9.0) or f.pos().distance_to(c.p) > 2.2 * f.C.size:
+			continue
+		for n in ["chest", "belly", "thigh_L", "thigh_R"]:
+			var q: Part = f.P[n]
+			if not q.b or q.loose or q.b.p.distance_to(c.p) > (.34 if f.kind == "man" else .75) + .1 * (C.size - 1.0):
+				continue
+			var d: Vector3 = (q.b.p - c.p).normalized()
+			var v: float = (c.v - (q.b.v if f.rag else f.root.v)).dot(d)
+			if v < 2.5:
+				continue
+			_hit_t[f] = sim.time + .8
+			f._hit_t[self] = sim.time + .8
+			var j := Wi.passes(C.M, f.C.M, v)
+			var was: bool = f.rag
+			f._slams(q, d, v, "body")
+			f.carry(d * j, c.p, was)
+			carry(-d * j, c.p, true)
+			_slams(P.chest, -d, v * .8, "body")
+			break
+
+
+## he runs into something hard with part of his weight behind it. n: which way the blow goes into him
+func _slams(p: Part, n: Vector3, v: float, what: String) -> void:
+	var m: float = (8.0 if p.n == "head" else 14.0 if p.limb else 24.0) * C.M / 84.0
+	var pt: Vector3 = p.b.p - n * .08
+	g.sfx.play("thump", minf(1.2, .2 + v * .1), pt, .8)
+	if v < 3.5:
+		return
+	var h := strike_at(p, pt, {R = .14, sharp = 0.0, hard = .5 if what == "tree" else .2, blunt = 1.0, M = 1e5, tough = tough}, m * (1.0 if what == "tree" else .45), v, 0.0)
+	h.edged = false
+	land(p, null, {k = "limb", name = what, mat = "Pine"}, pt, n, m, v, h, {by_hand = true, melee = true, j = Vector3.ZERO})
+
+
 func _lie(dt: float) -> void:
 	var b: S.Body = P.belly.b
 	if not b:
@@ -2311,6 +2427,7 @@ func _lie(dt: float) -> void:
 	if pin and not sim.joints.any(func(j): return j.kind == "stab" and j.b.part and j.b.part.who == self):
 		pin = false
 		up = 1.5
+	_crash(dt)
 	if up > 0.0 and not dead and not crip and not pin and out <= 0.0:
 		up -= dt
 		if up <= 0.0:
@@ -2556,6 +2673,8 @@ func pose(dt: float) -> void:
 	var bow := 0.0
 	if kind == "man" and act.has("W") and Vector2(aim.x - root.p.x, aim.z - root.p.z).length() < 1.7:
 		bow = smoothstep(.75, .15, aim.y - y)
+	elif kind == "troll" and act.has("W") and act.k in ["slam", "sweep"] and not Troll.t_up(self):
+		bow = .8 * smoothstep(0.0, act.W.wind, act.t) * (1.0 - smoothstep(act.W.dur - .6, act.W.dur, act.t))
 	stoop += (bow - stoop) * (1.0 - exp(-dt * 11.0))
 	var low := maxf(maxf(stoop, duck * .85), smoothstep(0.0, .7, blend) if blend > 0.0 else 0.0)
 	var main := hand_side
@@ -2822,10 +2941,7 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 		var o := _ease("off", {H = mirror(fh, main), d = Vector3.RIGHT, e = Vector3.UP, go = false}, 11.0, dt)
 		var s0 := _shoulder(sb, spn, -main)
 		hand[-main] = s0 + (F * (o.H as Vector3) - s0).limit_length(reach * .97)
-	if kind == "troll" and slam != 0.0:
-		for k in [-1, 1]:
-			hand[k] = _shoulder(sb, spn, k) + fwd() * (.75 if slam > 0 else 1.25) + Vector3(0, 1.45 * slam if slam > 0 else 1.6 * slam, 0) - right() * k * .45 * absf(slam)
-	if kind == "troll" and act.has("W") and act.k != "slam":
+	if kind == "troll" and act.has("W"):
 		hand.merge(Troll.hands(self, act, func(k): return _shoulder(sb, spn, k)), true)
 	if not shd.is_empty() and arm_ok("L" if main > 0 else "R"):
 		var w := guard_at(guard.x * main, guard.y, true) if not guard.is_empty() else {H = Vector3(.33, -.2, -.17), d = Vector3(.92, 0, -.38).normalized(), e = Vector3.UP, go = false} if near or not act.is_empty() else {H = Vector3(.1, -.42, -.3), d = Vector3(.35, 0, -.94).normalized(), e = Vector3.UP, go = false}

@@ -1,16 +1,23 @@
 extends RefCounted
 ## What the troll does with its hands: it slams, sweeps, grabs and throws people, and hurls boulders.
-## Everything goes by where its arm and its club really are. You can duck under a sweep, or hide behind a wall, until it breaks the wall.
+## Its arms and its club are real things with weight (Wi.Tool). The pose only says where its muscles want them. What they touch,
+## how fast and how heavy they are there, decides everything. You can duck under a sweep, or hide behind a wall, until it breaks the wall.
 
 const S := preload("res://scripts/solver.gd")
 const Mo := preload("res://scripts/models.gd")
+const R := preload("res://scripts/rules.gd")
+const Wi := preload("res://scripts/wield.gd")
 const MOVES := {
-	slam = {wind = .62, hit = .82, dur = 1.55},
-	sweep = {wind = .72, hit = 1.0, dur = 1.75},
+	slam = {wind = .85, hit = 1.3, dur = 2.3},
+	sweep = {wind = .85, hit = 1.45, dur = 2.4},
 	grab = {wind = .5, hit = .68, dur = 1.25},
 	hurl = {wind = 1.25, hit = 1.42, dur = 2.1},
 }
 const CLUB := 1.9
+const CLUB_KG := 115.0 ## oak of that size
+const PAW_KG := 62.0 ## the forearm, the fist, and part of the upper arm
+const MIGHT := 6200.0 ## how hard an arm pushes, in newton. Against 115 kg that is not much
+const TWIST := 3000.0
 
 
 static func start(f, k: String) -> void:
@@ -22,7 +29,11 @@ static func start(f, k: String) -> void:
 			f.act.way = -1.0
 		elif club(f) and near < 1.8:
 			f.act.way = 1.0
-	f.act.hit_ = []
+	f.act.off = randf_range(-.3, .3)
+	f.act.at = f.brain.prey.pos() if f.brain.get("prey") else f.pos() + f.fwd() * 1.5
+	# with the club for whoever stands far enough away. Who stands close gets the other fist
+	var near_: float = ((f.act.at - f.pos()) * Vector3(1, 0, 1)).length()
+	f.act.use = [-1, 1] if not club(f) else [-1] if near_ < 1.9 and f.arm_ok("L") else [1]
 	if k != "slam":
 		f.cry(1)
 
@@ -39,7 +50,8 @@ static func think(f, you, dt: float, d: Vector3, dist: float, all: Array, go: Ca
 	if not f.act.is_empty():
 		if f.act.has("W") and f.act.t < f.act.W.wind * .8:
 			turn.call(f, atan2(-d.z, d.x), 1.6, dt)
-		return Vector3.ZERO
+		# it steps into the blow
+		return f.fwd() * 1.5 if f.act.has("W") and f.act.k in ["sweep", "slam"] and dist > (2.5 if club(f) else 1.7) and f.act.t < f.act.W.hit else Vector3.ZERO
 	turn.call(f, atan2(-d.z, d.x), 3.0, dt)
 	var front: bool = f.fwd().dot(d.normalized()) > .75
 	var far: float = 2.0 + (1.2 if club(f) else .25)
@@ -53,10 +65,10 @@ static func think(f, you, dt: float, d: Vector3, dist: float, all: Array, go: Ca
 					l.append(["grab", 3.5])
 			k = f.R.draws(l)
 		elif dist < far and not you.rag and f.arm_ok("R") and not f.crawl:
-			k = "sweep"
+			k = "slam" if club(f) and randf() < .35 else "sweep"
 		if k != "":
 			start(f, k)
-			b.rest = .25 if k == "slam" else .5
+			b.rest = .6 if k == "slam" else .9
 			if k == "grab":
 				b.grab_t = 7.0
 			return Vector3.ZERO
@@ -112,10 +124,10 @@ static func t_up(f) -> bool:
 static func _angle(a: Dictionary) -> float:
 	var x := 0.0
 	if a.t < a.W.wind:
-		x = lerpf(.5, 1.75, smoothstep(0.0, a.W.wind * .85, a.t))
+		x = lerpf(.5, 1.9, smoothstep(0.0, a.W.wind * .85, a.t))
 	else:
-		x = lerpf(1.75, -1.35, smoothstep(0.0, 1.0, (a.t - a.W.wind) / (a.W.hit + .12 - a.W.wind)))
-		x = lerpf(x, .3, smoothstep(a.W.hit + .2, a.W.dur, a.t))
+		x = lerpf(1.9, -1.5, pow(clampf((a.t - a.W.wind) / (a.W.hit + .15 - a.W.wind), 0.0, 1.0), 1.5))
+		x = lerpf(x, .3, smoothstep(a.W.hit + .35, a.W.dur, a.t))
 	return x * a.get("way", 1.0)
 
 
@@ -126,11 +138,21 @@ static func hands(f, a: Dictionary, sh: Callable) -> Dictionary:
 	var rt: Vector3 = f.right()
 	var back: float = 1.0 - smoothstep(a.W.dur - .35, a.W.dur, a.t)
 	match a.k:
+		"slam":
+			var v := pow(clampf((a.t - a.W.wind) / (a.W.hit - a.W.wind), 0.0, 1.0), 1.5)
+			var u := smoothstep(0.0, a.W.wind * .8, a.t)
+			for k in a.use:
+				var s: Vector3 = sh.call(k)
+				var to: Vector3 = _goal(f, a) - s
+				var flat := (to * Vector3(1, 0, 1)).normalized()
+				var high: Vector3 = s + Vector3(0, 1.35, 0) - fw * .35 - rt * k * .3
+				var low: Vector3 = s + to if not (k > 0 and club(f)) else s + flat * 1.25 + Vector3(0, clampf(to.y * .6, -1.1, -.3), 0)
+				out[k] = (s + Vector3(0, -1.55, 0) + fw * .1).lerp(high, u).lerp(s + (low - s).limit_length(1.72), v)
 		"sweep":
 			var p := _angle(a)
 			var s: Vector3 = sh.call(1)
 			var d := fw * cos(p) + rt * sin(p)
-			out[1] = Vector3(s.x, f.y + lerpf(1.95, 1.74 if t_up(f) else .75, smoothstep(a.W.wind * .6, a.W.wind + .1, a.t)), s.z) + d * 1.22
+			out[1] = Vector3(s.x, f.y + lerpf(1.9, 1.62 if t_up(f) else .75, smoothstep(a.W.wind * .6, a.W.wind + .1, a.t)), s.z) + d * 1.22
 		"grab":
 			if a.has("has"):
 				var lift := smoothstep(a.caught, a.caught + .5, a.t)
@@ -156,24 +178,289 @@ static func hands(f, a: Dictionary, sh: Callable) -> Dictionary:
 	return out
 
 
-## in a sweep the club lies level, pointing away from the shoulder
+## the spot a slam is meant for. He chooses it while he lifts his arms, then it is too late to change it
+static func _goal(f, a: Dictionary) -> Vector3:
+	var t = f.brain.get("prey")
+	if t and a.t < a.W.wind * .7 and t.pos().distance_to(f.pos()) < 5.0:
+		a.at = t.P.chest.tf.origin + f.right() * a.off
+	return a.at
+
+
+## which way the club points
 static func along(f) -> Vector3:
-	var p := _angle(f.act)
-	return (f.fwd() * cos(p) + f.right() * sin(p) + Vector3(0, -.03, 0)).normalized()
+	var a: Dictionary = f.act
+	if a.has("W") and a.k == "sweep" and a.t < a.W.dur - .4:
+		var p := _angle(a)
+		return (f.fwd() * cos(p) + f.right() * sin(p) + Vector3(0, -.1 if t_up(f) else -.2, 0)).normalized()
+	if a.has("W") and a.k == "slam" and a.use.has(1) and a.t < a.W.dur - .4:
+		var to: Vector3 = _goal(f, a) - f.P.forearm_R.tf * GRIP
+		var low := atan2(to.y, Vector2(to.x, to.z).length())
+		var e := lerpf(2.2, low, pow(clampf((a.t - a.W.wind) / (a.W.hit - a.W.wind), 0.0, 1.0), 1.5))
+		e = lerpf(.3, e, smoothstep(0.0, a.W.wind * .7, a.t))
+		return ((to * Vector3(1, 0, 1)).normalized() * cos(e) + Vector3(0, sin(e), 0)).normalized()
+	return f.P.forearm_R.tf.basis * (Quaternion(Vector3.BACK, PI + 1.15) * Vector3.UP)
+
+
+const GRIP := Vector3(0, -.47, 0) ## where the arm ends, seen from the forearm
+
+
+# ---------------------------------------------------------------- its arms, with their weight
+
+## what it strikes with right now
+static func tools(f) -> Array:
+	var l := []
+	for k in [1, -1]:
+		var s := "R" if k > 0 else "L"
+		if f.rag or f.crawl or f.dead or not f.arm_ok(s) or f.P["forearm_" + s].gone or (f.act.has("W") and f.act.k in ["grab", "hurl"]):
+			f.paws.erase(k)
+			continue
+		var has: bool = k > 0 and club(f)
+		var t: Wi.Tool = f.paws.get(k)
+		if not t or (t.k == "club") != has:
+			t = Wi.Tool.new()
+			t.who = f
+			t.side = k
+			t.heavy = true
+			t.k = "club" if has else "paw"
+			t.length = CLUB if has else .25
+			t.m = PAW_KG * .5 + (CLUB_KG if has else PAW_KG * .5)
+			t.com = CLUB_KG * 1.1 / t.m if has else 0.0
+			t.i = 85.0 if has else 6.0
+			f.paws[k] = t
+		var fo: Transform3D = f.P["forearm_" + s].tf
+		var x: Vector3 = along(f) if has else -fo.basis.y.normalized()
+		var q := t.to_q if t.live else Quaternion.IDENTITY
+		if t.live and f.act.has("W") and f.act.get("use", []).has(k) or f.act.get("k", "") == "sweep" and k > 0:
+			# the body waits for the weight: it cannot run ahead of the club it swings
+			var lag: float = maxf((t.q * Vector3.RIGHT).angle_to(x), t.hand().distance_to(fo * GRIP) * .9)
+			f.act.sp = clampf(1.35 - lag, .25, 1.0)
+		t.want = Transform3D(Basis((Quaternion(q * Vector3.RIGHT, x) * q).normalized()), fo * GRIP)
+		var w: float = f.weak * pow(f.str, .8) * (.4 if f.stun > 0.0 else 1.0)
+		if f.act.has("W") and f.act.k in ["sweep", "slam"] and (f.act.t < f.act.W.wind * .9 or f.act.t > f.act.W.hit + .4):
+			w *= .7 # it heaves the weight up and back, all its strength goes into the blow
+		t.force = MIGHT * w
+		t.torque = TWIST * w
+		l.append(t)
+	return l
+
+
+## the arms go where their weight really took them
+static func follow(f) -> void:
+	for k in f.paws:
+		var t: Wi.Tool = f.paws[k]
+		if t.live:
+			f._reach(k, t.hand(), f.P.chest.tf.basis)
+	if f.club:
+		f.club.visible = not (f.act.has("W") and f.act.k in ["grab", "hurl"])
+		var t: Wi.Tool = f.paws.get(1)
+		var fo: Transform3D = f.P.forearm_R.tf
+		if t and t.live and t.k == "club":
+			f.club.transform = fo.affine_inverse() * Transform3D(Basis(t.q * Quaternion(Vector3.BACK, -PI / 2)), fo * Vector3(0, -.58, 0))
 
 
 static func hand(f) -> Vector3:
 	return f.P.forearm_R.tf * Vector3(0, -.58, 0)
 
 
-## every moment: does the arm, the club or the hand reach somebody?
+## who and what is near enough
+static func reach_of(g, a: Wi.Tool) -> Array:
+	var f = a.who
+	var l := [_others(g, f), [], []]
+	var far: float = a.length + 2.6
+	for m in g.mach.live.values():
+		var b: S.Body = m.body
+		if b and not b.held and b.p.distance_to(f.pos()) < b.br + far + 1.0:
+			l[1].append(m)
+	for t in g.land.around(f.pos()):
+		if Vector2(t.x - f.root.p.x, t.y - f.root.p.z).length() < far + t.z:
+			l[2].append(t)
+	return l
+
+
+static func _others(g, f) -> Array:
+	return (g.foes + [g.me]).filter(func(t): return t != f and t.on and t.kind != "troll" and t != f.holds and t.pos().distance_to(f.pos()) < 6.0)
+
+
+## a small part of a moment: what do the club, the fist and the forearm run into?
+static func touch(g, a: Wi.Tool, near: Array) -> void:
+	var f = a.who
+	var x: Vector3 = a.q * Vector3.RIGHT
+	var h := a.hand()
+	var s := "R" if a.side > 0 else "L"
+	var elbow: Vector3 = f.P["forearm_" + s].tf * Vector3(0, .35, 0)
+	var arm: Vector3 = (h - elbow).normalized()
+	var swings: bool = f.act.has("W") and f.act.k in ["sweep", "slam"] and f.act.t > f.act.W.wind * .8 and f.act.t < f.act.W.hit + .4
+	var segs := [[elbow, arm, h.distance_to(elbow) + .2, .2, "fist" if swings and f.act.k == "slam" else "arm"]]
+	if a.k == "club":
+		segs.push_front([h, x, CLUB, .17, "club"])
+	for q in segs:
+		var o: Vector3 = q[0]
+		var u: Vector3 = q[1]
+		var l: float = q[2]
+		for t in near[0]:
+			if a.rang.get(t, -9.0) > g.sim.time - .8:
+				continue
+			var best := {}
+			for n in t.P:
+				var p = t.P[n]
+				if p.b and not p.loose and not p.gone:
+					var k := S.ray(p.b, o, u, l, q[3])
+					if k >= 0.0:
+						# the spot where the middle of this part is closest
+						k = clampf((p.b.p - o).dot(u), k, l)
+						var d: float = (o + u * k).distance_to(p.b.p)
+						if best.is_empty() or d < best.d:
+							best = {s = k, d = d, p = p}
+			if best.is_empty():
+				continue
+			var at: Vector3 = o + u * best.s
+			var v: Vector3 = _speed(a, q[4], at, h, elbow) - (t.root.v if not t.rag else best.p.b.v)
+			var n: Vector3 = (best.p.b.p - at).normalized()
+			var vn: float = v.length() * clampf(v.normalized().dot(n) * .5 + .6, 0.0, 1.0)
+			if v.dot(n) <= 0.0 or vn < 2.4:
+				continue
+			if not swings: # no blow is meant: it only shoves him aside
+				a.rang[t] = g.sim.time - .6 # the blow itself may still follow
+				a.push(at if q[4] == "club" else h, -v * 20.0)
+				t.carry((v * Vector3(1, 0, 1)).limit_length(.9) * t.C.M, at, t.rag)
+				continue
+			a.rang[t] = g.sim.time
+			var m: float = 1.0 / a.give(at, v.normalized()) if q[4] == "club" else PAW_KG
+			var j := strike(g, f, t, best.p, at, v.normalized(), vn, m, q[4])
+			a.push(at if q[4] == "club" else h, -v.normalized() * j)
+			g.shake = maxf(g.shake, minf(.3, vn * .025) if t == g.me else .05)
+		# walls and machines take the same blow, and stop it when they hold
+		for m in near[1]:
+			var b: S.Body = m.body
+			if not is_instance_valid(b) or b.gone or a.rang.get(m, -9.0) > g.sim.time - .5:
+				continue
+			var k := S.ray(b, o, u, l, q[3] * .6)
+			if k < 0.0:
+				continue
+			var at: Vector3 = o + u * k
+			var v: Vector3 = _speed(a, q[4], at, h, elbow) - b.vel_at(at - b.p)
+			var vn := v.length()
+			if vn < 2.0 or not swings and vn < 4.5:
+				continue
+			a.rang[m] = g.sim.time
+			var d := v.normalized()
+			var mm: float = 1.0 / a.give(at, d) if q[4] == "club" else PAW_KG
+			var big: float = b.m if b.im > 0.0 else 1e6
+			var e := .5 * mm * big / (mm + big) * vn * vn
+			var j := Wi.passes(mm, big, vn)
+			if b.im > 0.0:
+				g.sim.vpush(b, at - b.p, d * j)
+			g.noise(f, 30.0, .4)
+			var part: Dictionary = m.p
+			if g._hurt_part(m, e, at, d, {k = "log", mat = "Oak"}) == "broke": # only what it took to break it is gone
+				j *= clampf(g.M.need_j(part) / maxf(1.0, e), .1, 1.0)
+			a.push(at if q[4] == "club" else h, -d * j)
+		# a tree stands
+		for t in near[2]:
+			if a.rang.get(t, -9.0) > g.sim.time - .5:
+				continue
+			var c := Vector2(t.x, t.y)
+			var p0 := Vector2(o.x, o.z)
+			var p1 := Vector2(o.x + u.x * l, o.z + u.z * l)
+			var w := Geometry2D.get_closest_point_to_segment(c, p0, p1)
+			if w.distance_to(c) > t.z + q[3] * .6:
+				continue
+			var at: Vector3 = o + u * (w.distance_to(p0) / maxf(.01, p1.distance_to(p0)) * l)
+			var v := _speed(a, q[4], at, h, elbow)
+			var n := Vector3(c.x - w.x, 0, c.y - w.y).normalized()
+			var vn := v.dot(n)
+			if vn <= 0.0 or at.y > f.y + 6.0:
+				continue
+			var mm: float = 1.0 / a.give(at, n) if q[4] == "club" else PAW_KG
+			a.push(at if q[4] == "club" else h, -n * vn * mm * 1.15)
+			if vn > 2.5:
+				a.rang[t] = g.sim.time
+				g.sfx.play("woodhit", minf(1.3, vn * .12), at, .7)
+				g.fx.chips(at, 14, Color(.4, .3, .2), 3.0)
+				g.noise(f, 30.0, .4)
+	# the ground
+	var e: Vector3 = a.tip() if a.k == "club" else h
+	var deep: float = g.sim.ground_at(e.x, e.z) + .2 - e.y
+	if deep > 0.0:
+		var v := a.at(e)
+		if v.y < 0.0:
+			a.push(e, Vector3(0, -v.y * 1.1 / a.give(e, Vector3.UP), 0))
+		if v.y < -3.0 and a.rang.get("ground", -9.0) < g.sim.time - .5:
+			a.rang["ground"] = g.sim.time
+			g.sfx.play("bigstep", minf(1.2, -v.y * .12), e)
+			g.noise(f, 30.0, .4)
+			if g.me.pos().distance_to(e) < 12.0:
+				g.shake = maxf(g.shake, minf(.2, -v.y * .02))
+
+
+## how fast this spot of the club or the arm goes. The forearm turns round the shoulder
+static func _speed(a: Wi.Tool, what: String, at: Vector3, h: Vector3, elbow: Vector3) -> Vector3:
+	if what == "club":
+		return a.at(at)
+	return a.at(h) * lerpf(.5, 1.0, clampf(at.distance_to(elbow) / maxf(.1, h.distance_to(elbow)), 0.0, 1.0))
+
+
+## the club or the fist has reached somebody. d: which way it goes, v: how fast, m: how much weight is behind that spot.
+## Gives back the push that went into him
+static func strike(g, f, t, p, pt: Vector3, d: Vector3, v: float, m: float, what: String) -> float:
+	var was: bool = t.rag
+	var low: bool = was or t.crawl
+	# what comes down from above presses him against the ground, and that does not give way
+	var M: float = t.C.M * (1.0 + 6.0 * smoothstep(.45, .95, -d.y) * (1.0 if low else .35))
+	var j := Wi.passes(m, t.C.M, v, MIGHT * f.weak, .03)
+	var by := {k = "limb", name = "troll's " + what}
+	var hit := func(q, part_of: float, push: Vector3) -> void:
+		if not q.b or q.gone or q.loose:
+			return
+		var spot: Vector3 = q.b.p - d * .1
+		if q == p:
+			spot = q.b.p + (pt - q.b.p).limit_length(.12)
+		var u := v * sqrt(part_of)
+		var h: Dictionary = t.strike_at(q, spot, {R = .16, sharp = 0.0, hard = .5, blunt = 1.0, M = M, tough = t.tough}, m, u, 0.0)
+		h.edged = false
+		t.land(q, null, by, spot, d, m, u, h, {by_hand = true, melee = true, j = push})
+	var left := 1.0
+	var faces: bool = t.fwd().dot(((f.pos() - t.pos()) * Vector3(1, 0, 1)).normalized()) > .35
+	var held: bool = not t.guard.is_empty() and faces
+	var e := .5 * m * M / (m + M) * v * v
+	var mine: bool = t == g.me
+	if held and (p.n == "head" or p.n.contains("arm")) and not low: # what he holds up is in front of his head
+		p = t.P.chest
+	if not low and (held or t.covered(t.pos() - d * 1.1 + Vector3(0, 1.6, 0), p.tf.origin, .2)):
+		# something is in between. It takes its share of the blow, the push goes through it all the same
+		var main := "R" if t.hand_side > 0 else "L"
+		var other := "L" if t.hand_side > 0 else "R"
+		if not t.shd.is_empty() and t.arm_ok(other):
+			left = .07
+			t.soak(e, {k = "log", mat = "Oak"}, {parry = false, shield = true, up = held}, pt)
+			hit.call(t.P["forearm_" + other], .05, d * j)
+		elif t.arm != "":
+			left = .6
+			t.soak(e * .5, {k = "log", mat = "Oak"}, {parry = false, shield = false, up = held}, pt)
+			hit.call(t.P["forearm_" + main], .08, d * j)
+			if t.arm != "" and e > 250.0: # nobody holds on to it
+				var w: S.Body = t.disarm()
+				if w:
+					w.v = d * minf(12.0, v) * .8 + Vector3(0, 2.0, 0)
+		elif held: # bare arms before the face
+			left = .55
+			t.st = maxf(0.0, t.st - 40.0)
+			for s in [main, other]:
+				hit.call(t.P["forearm_" + s], .25, d * j)
+	if not t.dead or was:
+		hit.call(p, left, d * j)
+	g.sfx.play("thump", minf(1.3, .3 + v * .08), pt, .7)
+	t.carry(d * j, pt, was)
+	if not t.dead and t.rag:
+		t.up = maxf(t.up, 1.5)
+		if mine and not was:
+			g.say("The troll's %s %s" % [what, "throws you through the air." if j / t.C.M > 4.0 else "sweeps you off your feet."])
+	g.Mind.struck(t, f, g)
+	return j
+
+
+## every moment: what it has in its hands
 static func hits(g, f, dt: float) -> void:
-	if f.club:
-		var q := Quaternion(Vector3.BACK, PI + (.12 if f.act.has("W") and f.act.k == "slam" else 1.15))
-		if f.act.has("W") and f.act.k == "sweep" and f.act.t < f.act.W.hit + .3:
-			q = f.P.forearm_R.tf.basis.get_rotation_quaternion().inverse() * Quaternion(Vector3.UP, along(f))
-		f.club.quaternion = f.club.quaternion.normalized().slerp(q.normalized(), 1.0 - exp(-dt * (24.0 if f.act.has("W") else 7.0)))
-		f.club.visible = not (f.act.has("W") and f.act.k in ["grab", "hurl"])
 	var a: Dictionary = f.act
 	if a.has("rock") and (f.rag or not a.has("W")):
 		a.rock.held = false
@@ -185,116 +472,10 @@ static func hits(g, f, dt: float) -> void:
 			_drop(f)
 		return
 	match a.k:
-		"slam":
-			_slam(g, f, a)
-		"sweep":
-			_sweep(g, f, a)
 		"grab":
 			_grab(g, f, a, dt)
 		"hurl":
 			_hurl(g, f, a)
-
-
-static func _others(g, f) -> Array:
-	return (g.foes + [g.me]).filter(func(t): return t != f and t.on and not t.dead and t.kind != "troll" and t.pos().distance_to(f.pos()) < 5.0)
-
-
-## the fist or the club lands on somebody. Returns whether it went through
-static func strike(g, f, t, part: String, e: float, d: Vector3, throw_: Vector3, what: String) -> bool:
-	var low: bool = t.rag or t.crawl
-	var to: Vector3 = t.P[part].tf.origin
-	# an arm like a tree finds every guard that is turned towards it
-	var held: bool = not t.guard.is_empty() and t.fwd().dot(((f.pos() - t.pos()) * Vector3(1, 0, 1)).normalized()) > .35
-	if not low and (held or t.covered(t.pos() - d * 1.1 + Vector3(0, 1.6, 0), to, .22)):
-		t.soak(e * .6, {k = "fist"}, {parry = false, shield = not t.shd.is_empty(), up = held}, t.pos() + Vector3(0, 1.3, 0) - d * .4)
-		if held: # no man holds out against this for long
-			t.st = maxf(0.0, t.st - 18.0 / t.str)
-			t._hurts(5.0)
-		if held and t.st > 0.0 and not t.guard.is_empty():
-			if t == g.me:
-				g.say("You catch the troll's %s and are thrown back." % what)
-			t.root.v = d * (6.5 + e * .0016) / maxf(.6, pow(t.str, .3)) # even the best guard does not hold him in his place
-			t.shoved = .5
-			t.stun = .75
-			return false
-		e *= .5
-		part = "forearm_" + ("L" if t.hand_side > 0 else "R")
-	var p = t.P[part]
-	if not p.b or p.gone or p.loose:
-		p = t.P.chest
-	var v := sqrt(2.0 * e / 95.0)
-	var pt: Vector3 = p.b.p - d * .1
-	var h: Dictionary = t.strike_at(p, pt, {R = .16, sharp = 0.0, hard = .5, blunt = 1.0, M = 84.0, tough = .035}, 95.0, v, 0.0)
-	h.edged = false
-	t.land(p, null, {k = "limb", name = "troll's " + what}, pt, d, 95.0, v, h, {by_hand = true, melee = true})
-	t.limp(throw_)
-	t.up = maxf(t.up, 1.5)
-	g.Mind.struck(t, f, g)
-	return true
-
-
-static func _slam(g, f, a: Dictionary) -> void:
-	if a.t < a.W.hit or a.has("did"):
-		return
-	a.did = true
-	g.sfx.play("bigstep", .9, f.pos())
-	if g.me and f.pos().distance_to(g.me.pos()) < 12.0:
-		g.shake = maxf(g.shake, .12)
-	g.noise(f, 30.0, .4)
-	for t in _others(g, f):
-		var d: Vector3 = t.pos() - f.pos()
-		if absf(d.y) > 2.7 or Vector2(d.x, d.z).length() > 2.35 or f.fwd().dot(d.normalized()) < .4:
-			continue
-		d.y = 0.0
-		d = d.normalized()
-		var e := 880.0 + randf() * (2100.0 if t.rag or t.crawl else 980.0)
-		strike(g, f, t, f.R.draws([["chest", 5], ["belly", 2], ["upperarm_L", 1.2], ["upperarm_R", 1.2], ["head", 1.2]]), e, d, d * 5.0 + Vector3(0, 2.6, 0), "fist")
-
-
-static func _sweep(g, f, a: Dictionary) -> void:
-	if a.t < a.W.wind + .04 or a.t > a.W.hit + .14:
-		return
-	var has := club(f)
-	var o: Vector3 = f.P.forearm_R.tf * Vector3(0, .3, 0)
-	var e0: Vector3 = hand(f)
-	var u := (e0 - o).normalized()
-	if has:
-		o = e0
-		u = along(f)
-	var l: float = CLUB if has else o.distance_to(e0) + .25
-	var p := _angle(a)
-	var side: Vector3 = (f.fwd() * -sin(p) + f.right() * cos(p)) * -a.way # where it is going
-	for t in _others(g, f):
-		if a.hit_.has(t):
-			continue
-		var best := {}
-		for n in t.P:
-			var q = t.P[n]
-			if q.b and not q.loose:
-				var s := S.ray(q.b, o, u, l, .2 if has else .24)
-				if s >= 0.0 and (best.is_empty() or s < best.s):
-					best = {s = s, n = n}
-		if best.is_empty():
-			continue
-		a.hit_.append(t)
-		var e := (780.0 + randf() * 870.0) * (1.35 if has else 1.0)
-		if best.n in ["head", "chest", "belly", "upperarm_L", "upperarm_R"]:
-			best.n = f.R.draws([["chest", 5], ["upperarm_L" if a.way < 0.0 else "upperarm_R", 3], ["belly", 1.5], ["head", 1]])
-		if strike(g, f, t, best.n, e, side, side * 6.5 + Vector3(0, 2.4, 0), "club" if has else "arm"):
-			g.shake = maxf(g.shake, .2 if t == g.me else .05)
-	# walls and machines do not stop it for long
-	for m in g.mach.live.values():
-		var b: S.Body = m.body
-		if not b or b.held or a.hit_.has(m) or b.p.distance_to(f.pos()) > b.br + 4.5:
-			continue
-		var s := S.ray(b, o, u, l, .12)
-		if s >= 0.0:
-			a.hit_.append(m)
-			var at := o + u * s
-			if b.im > 0.0:
-				g.sim.vpush(b, at - b.p, side * minf(b.m * 7.0, 900.0))
-			g._hurt_part(m, 4600.0 if has else 2600.0, at, side, {k = "log", mat = "Oak"})
-			g.noise(f, 30.0, .4)
 
 
 static func _grab(g, f, a: Dictionary, dt: float) -> void:

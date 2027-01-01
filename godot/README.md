@@ -41,6 +41,7 @@ Tests (use the `_console` program):
 - `--path godot --script res://tests/shots_close.gd -- <folder>`: wounds up close, and a check that no surface is inside out
 - `--headless --path godot --script res://tests/hands.gd`: drop and throw the shield, put the weapon away and draw it. Names: drop throw close sheath
 - `--headless --path godot --script res://tests/voices.gd`: which cry comes when
+- `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
@@ -60,7 +61,7 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - People in the valley appear when you come within 88 m (`_arrive()` in game.gd). Those with `brain.home` think with mind.gd; those called with 1 and 2 only fight. What makes a noise calls `noise()`.
 - Wounds last: a limb that `hang`s is useless until `splint()` in fighter.gd. Splinted it works, weakly; two sleeps by a fire heal it. `sleep()` in game.gd does the rest: time of day, blood, pain, and everybody goes back to his place.
 - `bone`, `keen` and `hide` in rules.gd say how tough bones and the hide of the troll are. test_physics.gd sets them back to the browser version before it compares. `_target()` in mind.gd picks whom a called troll or man fights.
-- The troll's moves are in `MOVES` in troll.gd. Its arm and club are traced as they are drawn, so you can duck under a sweep. A sweep also breaks walls and machines. What it throws must not have `thrown` set, or it would spare you.
+- The troll's moves are in `MOVES` in troll.gd. The pose says where its muscles want the arm and the club, `tools()` gives them their weight (`heavy` in wield.gd), `touch()` finds what they meet. The pose waits when the club lags behind (`act.sp`). Outside the blow itself the club only shoves people. A sweep also breaks walls and machines. What it throws must not have `thrown` set, or it would spare you.
 - Trees: each look has its own set (`_clean` and `_grim` in land.gd), on the same spots and with the same trunks to bump into. `_gap` says where the forest has holes, `_sort()` which tree is crooked or dead.
 - Graves, dead trees, skulls, crows and the ruined keep are switched off: `SIGNS` at the top of land.gd brings them back.
 - Faces are painted by a shader, `face()` in models.gd. `_mimic()` in fighter.gd moves them: blinking, anger, screaming, dead eyes.

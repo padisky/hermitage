@@ -1146,7 +1146,8 @@ func _blocked(a: Wi.Tool, b: Wi.Tool, pt: Vector3, n: Vector3, e: float, e2: flo
 	noise(f, 19.0, .4, null, pt)
 	Mind.struck(t, f, self)
 	f.wear(e * (.12 if b.shield else .16), n)
-	t.root.v -= n * Vector3(1, 0, 1) * (.25 + .9 * weight) * clampf(e / 130.0, .2, 1.3)
+	var m: float = 4.0 if a.k == "fist" else minf(f.act.W.kg + .8, 14.0)
+	t.carry(-n * Wi.passes(m, t.C.M, sqrt(2.0 * e / m), a.force, .03 + .045 * weight), pt)
 	_punch(f, t, f.act.dir, weight * .7)
 	if b.shield or up or lost > .5: # otherwise it is knocked aside and the blow goes on
 		f.act.frz = .02 + .025 * weight
@@ -1201,7 +1202,9 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 	var loc: Vector3 = p.b.to_l(pt)
 	var h := t.strike_at(p, pt, w, m, v, loc.z, (p.b.q * Vector3.RIGHT).dot(n) > .2)
 	h.edged = w.has("edge") and not w.get("thin", false) # a knife takes no limbs off
-	t.land(p, null, by, pt, n, m, v, h, {sharp = w.sharp > 0.0, by_hand = true, melee = true, cut = axis if w.has("edge") else Vector3.ZERO})
+	var was := t.rag
+	var j := n * Wi.passes(m, t.C.M, v, tl.force if blow else 0.0, a.frz)
+	t.land(p, null, by, pt, n, m, v, h, {sharp = w.sharp > 0.0, by_hand = true, melee = true, j = j, cut = axis if w.has("edge") else Vector3.ZERO})
 	noise(f, 11.0, .25, null, pt)
 	Mind.struck(t, f, self)
 	fire.brand(f, t, p, pt, e)
@@ -1211,13 +1214,11 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 			for n2 in ["chest", "belly", "head", "forearm_L", "forearm_R", "thigh_L", "thigh_R"]:
 				if randf() < .12 + minf(.3, h.bleed * .6) + (.35 if h.severed else 0.0):
 					f.stained(n2)
+	t.carry(j, pt, was)
 	if not t.rag:
-		t.root.v += n * Vector3(1, 0, 1) * m * v / t.C.M * (1.6 + 1.1 * weight)
 		t.tv += Vector3(0, 0, -3.0 * weight) + t.right() * n.dot(t.right()) * 3.0 * weight
 		if weight > .5 and t.kind == "man" and e > 90.0:
 			t.stun = maxf(t.stun, .1 + .16 * weight)
-	elif p.b and p.b.im > 0.0:
-		t.push(p, n * m * v * (.5 + .4 * weight))
 	_punch(f, t, a.dir, weight)
 	if weight > .4:
 		sfx.play("thump", .3 * weight + .1, pt, 1.25 - .4 * weight)
@@ -1717,33 +1718,64 @@ func kick() -> void:
 var _kicks := false
 
 
-## the foot arrives
+## the foot arrives. It is a real blow: the leg, and behind it as much of the body as follows
+const LEG := 32.0
+const FOOT := 6.0
+
+
 func _kick_lands() -> void:
 	_kicks = false
 	var f := me.fwd()
+	var hip := me.pos() + Vector3(0, .9, 0)
+	var best := {}
 	for o in foes:
-		var d := o.root.p - me.root.p
-		d.y = 0.0
-		if o.on and not o.rag and d.length() < (1.55 if o.kind == "man" else 2.0) and d.normalized().dot(f) > .55:
-			var k: float = 2.6 * pow(me.str, .6) * 84.0 / o.C.M
-			o.root.v += f * k * 1.4
-			o.tv += Vector3(0, 0, -6.0 if o.kind == "man" else -1.0)
-			sfx.play("smack", .9, o.pos() + Vector3(0, 1, 0))
-			if o.kind != "man":
-				return hud.tip("The troll does not even notice")
-			o.guard = {}
-			o.stun = maxf(o.stun, .75)
-			o.act = {}
-			o.cry(0)
-			if randf() < .15 + (me.str - 1.0) * .4:
-				o.limp(f * k + Vector3(0, 1, 0))
-				o.up = 1.5
-			return hud.tip("You kick him back. His guard is open")
+		var d := (o.root.p - me.root.p) * Vector3(1, 0, 1)
+		if not o.on or d.length() > 1.3 + .5 * o.C.size or d.normalized().dot(f) < .55:
+			continue
+		var u: Vector3 = (o.P.belly.tf.origin + Vector3(0, .1, 0) - hip).normalized() if o.P.belly.b else f
+		for n in o.P:
+			var p = o.P[n]
+			if p.b and not p.loose and not p.gone:
+				var s := S.ray(p.b, hip, u, 1.22, .1)
+				if s >= 0.0 and (best.is_empty() or s < best.s):
+					best = {s = s, o = o, p = p, u = u}
 	for b in sim.bodies:
-		if not b.part and b.im > 0.0 and S.closest(b, me.pos() + f * .7 + Vector3(0, .8, 0)).d < .35:
-			sim.vpush(b, Vector3.ZERO, f * minf(b.m * 4.0, 220.0))
-			sfx.play("thump", .6, b.p)
-			return
+		if b.part or b.held or b.ghost or not b.stick.is_empty() or b.p.distance_to(hip) > b.br + 1.3:
+			continue
+		for y in [0.0, -.35]:
+			var s := S.ray(b, hip + Vector3(0, y, 0), f, 1.05, .1)
+			if s >= 0.0 and (best.is_empty() or s < best.s):
+				best = {s = s, b = b, u = f, y = y}
+	if best.is_empty():
+		return
+	var v: float = 5.0 * sqrt(me.str) * me.weak + maxf(0.0, me.root.v.dot(f))
+	var at: Vector3 = hip + Vector3(0, best.get("y", 0.0), 0) + (best.u as Vector3) * best.s
+	var other: float = best.o.C.M if best.has("o") else best.b.m if best.b.im > 0.0 else 1e6
+	var j := Wi.passes(LEG, other, v, 400.0 * me.str, .08)
+	# what does not give way throws you back yourself
+	me.root.v -= f * j / me.C.M * clampf((other - 84.0) / 1000.0, 0.0, .5)
+	if best.has("b"):
+		sim.vpush(best.b, at - best.b.p, f * j)
+		sfx.play("thump", .6, at)
+		return
+	var o: F = best.o
+	var was := o.rag
+	sfx.play("smack", .9, at)
+	var h := o.strike_at(best.p, at, {R = .09, sharp = 0.0, hard = .35, blunt = 1.0, M = o.C.M, tough = o.tough}, FOOT, v, 0.0)
+	h.edged = false
+	o.land(best.p, null, {k = "limb", name = "foot"}, at, best.u, FOOT, v, h, {by_hand = true, melee = true, j = (best.u as Vector3) * j})
+	Mind.struck(o, me, self)
+	if o.kind != "man":
+		o.carry(best.u * j, at, was)
+		return hud.tip("The troll does not even notice")
+	o.guard = {}
+	o.act = {}
+	o.carry(best.u * j, at, was)
+	if o.rag:
+		return hud.tip("" if was else "Your kick takes him off his feet")
+	o.tv += Vector3(0, 0, -6.0)
+	o.stun = maxf(o.stun, .75)
+	hud.tip("You kick him back. His guard is open")
 
 
 var struggle := 0.0 ## you twist in the troll's hand
@@ -2246,6 +2278,9 @@ func _fly() -> void:
 
 
 ## your arms make the force, but your feet have to hold it
+var _shoved := {} ## when you last had your hands on whom
+
+
 func _shove(dt: float) -> void:
 	var f := me.fwd()
 	var best := {}
@@ -2264,6 +2299,22 @@ func _shove(dt: float) -> void:
 	var q: Vector3 = best.at - b.p
 	var s := b.vel_at(q).dot(f)
 	var force := minf(420.0 * me.str, .8 * 84.0 * R.GRAV * 1.6)
+	if b.part and not b.part.who.dead:
+		# the first shove comes with your whole weight, and with your speed if you ran at him
+		var o: F = b.part.who
+		var fresh: bool = sim.time - _shoved.get(o, -9.0) > .5
+		_shoved[o] = sim.time
+		if fresh and not o.rag:
+			var v := maxf(0.0, (me.root.v - o.root.v).dot(f))
+			var j := Wi.passes(me.C.M, o.C.M, v, 480.0 * me.str, .25)
+			me.root.v -= f * me.C.M * o.C.M / (me.C.M + o.C.M) * v / me.C.M
+			o.guard = {}
+			o.stun = maxf(o.stun, .25)
+			o.carry(f * j, best.at)
+			Mind.struck(o, me, self)
+			sfx.play("thump", clampf(j / 400.0, .3, 1.0), best.at)
+			_tired(6.0)
+			return
 	_tired(9.0 * dt)
 	me.hold_r = best.at + me.right() * .18
 	me.hold_l = best.at - me.right() * .18

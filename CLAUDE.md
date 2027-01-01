@@ -38,7 +38,8 @@ Works:
 - Crank speed slider (1 to 20 times) in the panel while you play, for testing
 - Voices: the owner's ElevenLabs recordings (`Sounds/`), cut into single cries by `tools/cut_voices.py`. `CRY` in fighter.gd says which cry beats which and how loud. Each man has one voice that follows his head and keeps its pitch. Heavy loads: he strains, and breathes out when he lets go. The troll keeps its old sounds. Every cut is a recorded chop, every stab a recorded tear (with a faint old thud), on the troll too; blood stays far below them. `_hit_sound()` in fighter.gd mixes them, tests/voices.gd measures it. Parts that burst or get crushed play the recorded splashes, made deeper by `DEEP` in cut_voices.py. Still made in code: blunt blows, breaking bones, blood, armour, wood
 - Wounds: bones stand 1.7 times as much (`bone` in rules.gd). A cut across the neck opens the throat and often stops at the bone; a second cut, or a very strong one, takes the head off. The knife slashes (left click) and stabs, but takes no limbs off
-- Troll: tougher hide (`hide` in rules.gd), twice the blood, wounds close slowly, harder blows. Cuts only reach its flesh, stabs go deeper. It hunts whoever is nearest, men too, and they fight back. A raised guard facing it always catches the blow, but you are thrown back 2 to 3 m and tire; the second or third breaks the guard
+- Troll: tougher hide (`hide` in rules.gd), twice the blood, wounds close slowly, harder blows. Cuts only reach its flesh, stabs go deeper. It hunts whoever is nearest, men too, and they fight back.
+- Blows by weight: the troll's arms (62 kg) and club (115 kg) are real things its muscles push (`MIGHT`, `TWIST` in troll.gd). Their speed and weight where they touch decide wounds and flight; men's blows, kicks (Q) and shoves (C) pass on their push by the same rule (`passes()` in wield.gd, `carry()` and `stands()` in fighter.gd). A clean club hit throws a man 4 to 10 m. Bare arms break, a sword is knocked away, a shield saves your life but not your footing. Flying bodies are hurt by trees, walls and people
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
@@ -52,12 +53,13 @@ Known problems:
 - All men have the same height and build, the fat head too. Hair and beards are simple shells made by code
 - Heavy wheels top out near 80 rad/s, however fast you crank (rounding in the solver slows them)
 - Many swings at the neck still hit the skull and kill there. A swing seldom takes a head off below strength 2
-- A careful automatic player no longer beats the troll within 45 s (before: 5 of 6). The owner has not yet said whether it is too hard now
+- The troll against automatic players, 40 s: one who ducks sweeps and steps out of slams survives 4 of 5, but does not beat it; one who just stands and hits dies 5 of 5, often from one blow to the head. The owner has not yet said whether that is right
+- Walking and winding up are still animated, only what strikes and what is struck is physical. The troll's grab and a man's own recoil are not worked out by weight yet
 - Godot crashes when a test that loads the game quits, after all results are in (older than the axles)
 
 Next:
 - The owner compares the two looks with F1 and says what is still off. Then maybe remove the clean one
-- The owner tries the tougher bones, cut throats, the knife's slash and the stronger troll, then says what feels wrong
+- The owner fights the troll with its real club, tries kicks and shoves, and says what feels wrong (also bones, cut throats, the knife's slash)
 - Voice lines: to be made with the ElevenLabs plugin (two rugged voices), for men who shout, threaten and beg. The git tag `before-new-sounds` is the game with the old sounds
 - Sounds from the ElevenLabs website cost far fewer credits than from the plugin: cries come from the website (the owner makes them), the plugin is for speech. The free plan is non-commercial and asks for credit
 - Not brought over from the browser version yet: animals, gathering, crafting, saving a game, strength training, the guided build

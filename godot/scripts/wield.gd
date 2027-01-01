@@ -46,6 +46,7 @@ class Tool:
 	var seen := {} ## on which side of the others it is
 	var rang := {} ## when it last struck something, so that one blow sounds once
 	var fast := 0.0
+	var heavy := false ## the arm or the club of a troll: it has to carry the weight as well, and the weight drags at it
 
 	func hand() -> Vector3:
 		return p - q * Vector3(com, 0, 0)
@@ -147,12 +148,17 @@ static func step(g, dt: float) -> void:
 			t.to_p = to.origin + t.to_q * Vector3(t.com, 0, 0)
 			t.c0 = t.c1
 			t.c1 = f.P.chest.tf
-			if not t.live or f.blend > 0.0 or t.p.distance_squared_to(t.to_p) > 2.2:
+			if not t.live or f.blend > 0.0 or t.p.distance_squared_to(t.to_p) > (16.0 if t.heavy else 2.2):
 				t.rest_on(to)
 				t.c0 = t.c1
 				t.az = f.arm_az.get(t.side, .4)
 			t.vt = (t.to_p - t.from_p) / dt
 			t.wt = _turn(t.to_q * t.from_q.inverse()) / dt
+			if t.heavy:
+				most = maxf(most, t.v.length() + t.w.length() * maxf(.3, t.length - t.com))
+				t.fast = most
+				tools.append(t)
+				continue
 			# strength moves the weapon, wounds and tiredness slow it down
 			var s: float = pow(f.str, .8) * f.weak * (.45 if f.stun > 0.0 else 1.0)
 			var sd: String = "R" if t.side > 0 else "L"
@@ -171,11 +177,14 @@ static func step(g, dt: float) -> void:
 			continue
 		var l := []
 		var o := []
+		if a.heavy:
+			near.append([a, g.Troll.reach_of(g, a), o])
+			continue
 		for f in all:
 			if f != a.who and f.root.p.distance_to(a.who.root.p) < a.length + 1.9 * f.C.size + .6:
 				l.append(f)
 				for b in tools:
-					if b.who == f and b.k != "fist":
+					if b.who == f and b.k != "fist" and not b.heavy:
 						o.append(b)
 		near.append([a, l, o])
 	var n := clampi(ceili(most * dt / .045), 2, 14)
@@ -184,7 +193,10 @@ static func step(g, dt: float) -> void:
 		for t in tools:
 			_drive(t, (s + 1) / float(n), h)
 		for x in near:
-			_touch(g, x[0], x[1], x[2])
+			if x[0].heavy:
+				g.Troll.touch(g, x[0], x[1])
+			else:
+				_touch(g, x[0], x[1], x[2])
 	for t in tools:
 		t.from_p = t.to_p
 		t.from_q = t.to_q
@@ -209,9 +221,16 @@ static func _drive(t: Tool, u: float, h: float) -> void:
 	var hard := 1.0 - exp(-h * 160.0)
 	var k := minf(38.0, .8 / h)
 	var goal := t.from_p.lerp(t.to_p, u)
-	t.v += ((t.vt + (goal - t.p) * k - t.v) * hard).limit_length(t.force / t.m * h)
+	if t.heavy: # the muscles hold up the weight first, what is left moves it
+		var g := Vector3(0, -R.GRAV * h, 0)
+		t.v += ((t.vt + (goal - t.p) * minf(k, 14.0) - t.v) * hard - g).limit_length(t.force / t.m * h) + g
+	else:
+		t.v += ((t.vt + (goal - t.p) * k - t.v) * hard).limit_length(t.force / t.m * h)
 	var e := _turn(t.from_q.slerp(t.to_q, u) * t.q.inverse())
-	t.w += ((t.wt + e * k - t.w) * hard).limit_length(t.torque / t.i * h)
+	if t.heavy: # only where it points matters, not how it is rolled
+		e = _turn(Quaternion(t.q * Vector3.RIGHT, (t.from_q.slerp(t.to_q, u) * Vector3.RIGHT).normalized()))
+		t.w -= (t.q * Vector3.RIGHT) * t.w.dot(t.q * Vector3.RIGHT)
+	t.w += ((t.wt + e * (minf(k, 14.0) if t.heavy else k) - t.w) * hard).limit_length(t.torque / t.i * h)
 	t.p += t.v * h
 	t.q = (_rot(t.w * h) * t.q).normalized()
 	# no arm is longer than it is
@@ -221,7 +240,13 @@ static func _drive(t: Tool, u: float, h: float) -> void:
 	if d.length() > most:
 		var o := d.normalized()
 		t.p -= o * (d.length() - most)
-		t.v -= o * maxf(0.0, (t.v - t.who.root.v).dot(o))
+		var pull := maxf(0.0, (t.v - t.who.root.v).dot(o))
+		t.v -= o * pull
+		if t.heavy: # what he cannot stop drags him along
+			t.who.root.v += o * Vector3(1, 0, 1) * pull * t.m / t.who.C.M
+			return
+	if t.heavy:
+		return
 	# and none goes through its own body or round behind it: the body takes it along when it turns
 	var c := t.c0.interpolate_with(t.c1, u)
 	var was := t.hand()
@@ -322,6 +347,12 @@ static func joules(a: Tool, pt: Vector3, v: Vector3) -> float:
 		return e * .2
 	e *= (THRUST if a.k == "sword" and f.act.has("W") and f.act.dir.z > 0.0 else DRIVE.get(a.k, 1.4)) * pow(f.str, 1.25) * f.weak * (1.0 + .06 * clampf(f.root.v.dot(f.fwd()), 0.0, 4.0))
 	return e * (f.act.left if f.act.has("left") else 1.0)
+
+
+## two weights meet at this speed. What the struck one carries away, in kg m/s: nothing of it is lost.
+## push: how hard the arm goes on pushing, for so long
+static func passes(m: float, other: float, v: float, push := 0.0, sec := 0.0) -> float:
+	return m * other / (m + other) * v * 1.15 + push * sec
 
 
 # ---------------------------------------------------------------- blade on shield, blade on blade

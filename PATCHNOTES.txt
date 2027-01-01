@@ -311,3 +311,29 @@ FIXED
   stand on them and walk along them, on a rolling wagon too. Great stones and
   the tops of posts also carry you
 - The boxes for your hands and bandages covered the list of keys
+
+==============================================================================
+#27 - 1 January 2027 - Real weight
+==============================================================================
+NEW
+- The troll's club weighs 115 kg and its fists over 60, and its muscles have
+  to swing that weight. The blow starts slowly and cannot be stopped
+- How hard you are hit depends on the speed and the weight where it touches
+  you. The end of the club is far worse than the part near its hand
+- A clean hit throws you through the air, 4 metres or more
+- Whoever flies into a tree, a wall or another man is hurt by how fast he hits
+  it, and knocks the other man over
+- The troll also brings its club down from above
+CHANGED
+- Bare arms no longer stop the troll: they break, and you fly. A sword is
+  knocked out of your hand. A shield takes the wound, not the push, and it
+  breaks
+- Duck under a sweep and step aside when it strikes from above. After a miss
+  it needs a moment
+- Walls, machines and trees take the same real blow. A tree stops the club
+- Weapons, kicks and shoves push people by their weight and your strength.
+  Strong fighters knock men down
+- A shove (C) starts with your whole weight. Run at a man and he falls
+- A kick (Q) has to reach him, and it hurts a little
+REMOVED
+- The fixed push and the dice behind the troll's blows
