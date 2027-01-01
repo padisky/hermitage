@@ -155,6 +155,34 @@ static func bones_skin() -> StandardMaterial3D:
 	return _mats["bones"]
 
 
+static var _goblin: Resource = null
+
+
+## the goblin, cut apart by tools/cut_goblin.py
+static func goblin(part_: String) -> ArrayMesh:
+	if not _goblin:
+		_goblin = load("res://models/goblin.res")
+	return _goblin.get_meta(part_)
+
+
+## its painted hide, a little different on everyone
+static func goblin_skin(i := 0) -> StandardMaterial3D:
+	var k := "goblin%d" % i
+	if not _mats.has(k):
+		goblin("head")
+		if not _goblin.has_meta("tex"):
+			_goblin.set_meta("tex", _unpack(_goblin.get_meta("skin")))
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = _goblin.get_meta("tex")
+		m.albedo_color = [Color(1.0, 1.0, 1.0), Color(.8, .84, .72), Color(1.0, .88, .74), Color(.74, .8, .86)][i]
+		m.roughness = .75
+		m.set_meta("dry", m.roughness)
+		m.set_meta("torn", mat(0x39402c, "skin"))
+		m.roughness *= 1.0 - _wet * .5
+		_mats[k] = m
+	return _mats[k]
+
+
 static func _unpack(webp: PackedByteArray) -> ImageTexture:
 	var im := Image.new()
 	im.load_webp_from_buffer(webp)
@@ -331,6 +359,8 @@ static func warm() -> Node3D:
 		d.size = Vector3.ONE * .1
 		g.add_child(d)
 	bones_skin()
+	for i in 4:
+		goblin_skin(i)
 	for k in ["skull", "jaw", "brain", "heart", "guts", "ribs", "meat", "shell", "rib", "bone"]:
 		for i in range(7, 13):
 			part({k = "gore", what = k, size = i * .1}).free()
@@ -520,7 +550,7 @@ static func _part(p: Dictionary) -> Node3D:
 			add(g, box(h.x * 1.5, h.y * 2.0, h.z * 2.0), m, Vector3(-h.x * .25, 0, 0))
 			for i in 3:
 				add(g, cyl(0, h.z * .45, h.x * (.6 + .3 * (i % 2)), 4), raw, Vector3(h.x * .75, 0, h.z * (i - 1) * .6), LIE)
-		"spear", "sword", "knife", "axe", "mace", "torch":
+		"spear", "sword", "knife", "axe", "mace", "torch", "hammer", "crowbar":
 			weapon(g, p.k)
 			if p.has("cut"):
 				_cut_weapon(g, p)
@@ -729,6 +759,18 @@ static func weapon(g: Node3D, k: String) -> void:
 			add(g, ball(.055), mat(0x6b7076, "metal"), Vector3(.28, 0, 0))
 			for i in 6:
 				add(g, box(.12, .06, .014), steel, Vector3(.28, cos(i * TAU / 6) * .065, sin(i * TAU / 6) * .065), Vector3(i * TAU / 6, 0, 0))
+		"hammer":
+			add(g, cyl(.014, .018, .42, 8), mat(0x7a5836), Vector3.ZERO, LIE)
+			add(g, box(.034, .07, .034), mat(0x5d6268, "metal"), Vector3(.18, .012, 0))
+			add(g, box(.042, .022, .042), steel, Vector3(.18, .055, 0))
+			add(g, cyl(0, .024, .06, 4), mat(0x5d6268, "metal"), Vector3(.18, -.05, 0), Vector3(PI, PI / 4, 0))
+		"crowbar":
+			var iron := mat(0x4a4642, "metal")
+			add(g, cyl(.011, .011, .54, 6), iron, Vector3(-.02, 0, 0), LIE)
+			add(g, box(.06, .007, .028), iron, Vector3(-.315, 0, 0))
+			add(g, cyl(.011, .011, .07, 6), iron, Vector3(.272, .025, 0), Vector3(0, 0, -.6))
+			add(g, cyl(.011, .011, .05, 6), iron, Vector3(.28, .068, 0), Vector3(0, 0, .5))
+			add(g, box(.007, .05, .028), iron, Vector3(.258, .1, 0), Vector3(0, 0, .6))
 		"axe":
 			add(g, cyl(.017, .021, .55, 8), mat(0x9a6f40), Vector3.ZERO, LIE)
 			add(g, box(.09, .1, .035), mat(0x767c82, "metal"), Vector3(.2, .02, 0))

@@ -9,7 +9,7 @@ const R := preload("res://scripts/rules.gd")
 const HAND := 1.6 ## kg of hand and forearm that move along with what you hold
 const THICK := .022 ## half a blade and half a shield
 ## An arm puts more into a blow than the loose weight of the weapon. Measured on a clean blow, so that it does what the table in rules.gd says
-const DRIVE := {fist = .62, knife = .36, sword = .85, axe = 2.05, mace = .9, spear = .3, stick = .8, torch = .9}
+const DRIVE := {fist = .62, knife = .36, sword = .85, axe = 2.05, mace = .9, hammer = .9, crowbar = .8, spear = .3, stick = .8, torch = .9}
 const THRUST := .5 ## a thrust with a sword
 
 
@@ -101,10 +101,10 @@ static func weigh(t: Tool, g: Dictionary, gr: float) -> void:
 	var L: float = g.len
 	t.length = gr + L * .5
 	# a sword is balanced near the hand, an axe near its head
-	var c: float = {sword = .3, knife = .35, axe = .62, mace = .66}.get(t.k, .5) * L - (L * .5 - gr)
+	var c: float = {sword = .3, knife = .35, axe = .62, mace = .66, hammer = .72}.get(t.k, .5) * L - (L * .5 - gr)
 	t.m = kg + HAND
 	t.com = kg * c / t.m
-	t.i = maxf(.02, kg * L * L * (.05 if t.k in ["axe", "mace"] else .08) + kg * HAND / t.m * c * c)
+	t.i = maxf(.02, kg * L * L * (.05 if t.k in ["axe", "mace", "hammer"] else .08) + kg * HAND / t.m * c * c)
 
 
 static func shield(f) -> Tool:

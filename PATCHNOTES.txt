@@ -382,3 +382,27 @@ NEW
 - It attacks men and the troll too, and they fight back
 - First sounds for it: knocking bones, clattering teeth, a hiss and the
   collapse. They will be replaced later
+
+==============================================================================
+#31 - 1 January 2027 - Goblins
+==============================================================================
+NEW
+- Goblins to fight. Press 5, or click "Call goblins" in the panel. Three or
+  four come at once, from somewhere behind you
+- They creep round you to where you do not look. Look straight at one and it
+  stands still, until it loses patience
+- They dart in, stab once or twice, and are gone again
+- They are cowards: they run when they are hurt, when one of them dies, and
+  from trolls. Then they come back
+- While some keep you busy, others go for your machine. They saw through ropes
+  and springs, and pull off gears and wheels
+- Ropes and springs up to 3 m high are not safe either: they jump up and hang
+  from them while they saw
+- Chains are too hard for them. Walk up to one at work and it drops everything
+  and runs
+- They are small: limbs come off more easily, and hard blows send them flying
+- Most have a knife, others a hammer, a crowbar or an axe
+- Hammer and crowbar are in your own weapon list too
+- They fight men and skeletons as well
+- First sounds for them: giggling, yelps, screams and sawing. They will be
+  replaced later

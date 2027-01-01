@@ -13,6 +13,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/mind.gd | what those in the valley see and hear, how they call for help, search, lose heart, flee and beg |
 | scripts/troll.gd | what the troll does: slam, sweep, grab and throw, boulders |
 | scripts/bones.gd | the skeleton: what blows do to bare bone, falling apart, crawling, biting, its jaw |
+| scripts/goblin.gd | goblins: their body, the gang, sneaking, stabbing and running, sawing ropes and pulling off gears |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
 | scripts/game.gd | input, hands, throwing, hits, camera |
@@ -30,6 +31,8 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | tools/cut_voices.py | cuts the recordings in ../Sounds into single cries, chops and tears (man_*, hack, tear), needs Blender. Seconds and loudness stand at its top |
 | tools/cut_skeleton.py | takes the skeleton in SkeletonTexture.fbx apart (needs Blender), then build_model.gd writes models/skeleton.res |
 | tools/make_bone_sounds.py | the placeholder sounds of the skeleton |
+| tools/cut_goblin.py | cuts the goblin in GoblinTexture.fbx into body parts and rags (needs Blender), then build_model.gd writes models/goblin.res |
+| tools/make_goblin_sounds.py | the placeholder voices of the goblins, and the sounds of their sawing |
 | tools/make_fire_sounds.py | wood that catches, bursting knots, burning flesh, earth, the roar of a big fire |
 
 Tests (use the `_console` program):
@@ -46,6 +49,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/voices.gd`: which cry comes when
 - `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick arm down
 - `--headless --path godot --script res://tests/bones.gd`: the skeleton. Names: wounds crawl bite fight
+- `--headless --path godot --script res://tests/goblin.gd`: goblins. Names: sneak body rope spring chain high gear axle wagon fall caught
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
@@ -59,6 +63,7 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - Wheels: a wheel is a gear part with `wheel = true`. For the solver it is a body with `disc > 0`, no boxes and one capsule, whose `cr` is half its thickness. It touches the ground with its round edge. Solver.cpp and solver.gd both know it.
 - Trees stop rolling and thrown things only through `_trees()` in game.gd: trunks become real bodies while something heavy moves near them.
 - The skeleton has `kind == "man"` and `bony == true`, so it moves and fights like a man. What is about flesh asks for `bony` first.
+- Goblins have `kind == "man"` and `gob == true`. Places for the hands are measured on a man and multiplied by `C.size`; wounds are worked out on a man of that size too (`strike_at()`). `job` is what their hands work at, and with `job.hang` they hang from it.
 - Fire: each piece of wood is a row of spots (`Spot` in fire.gd) with heat, flame and wood left. `CHAR` is how fast wood burns away: everything about 100 times faster than real. Burnt wood lowers `bsig` and the strength of its joints, the physics does the rest. Trees, grass and wooden weapons do not burn.
 - `DEEP` in burns.gd: seconds in a full flame until skin is red, blisters, is burnt to the flesh, is gone. Burning people are steered by `panic()`, not by mind.gd or brain.gd.
 - The ground is exactly flat within `FLAT` of the middle, so machines stand as they always did. Outside it `sim.ground_at()` gives the height; the solver knows the same hills in C++ and in script (`hills` in solver.gd). Never assume the ground is at 0.

@@ -15,6 +15,7 @@ class Live: ## one part while the machine exists
 	var loc := Vector3.ZERO
 	var used := false
 	var dam := 0.0
+	var prised := 0.0 ## how far a goblin has got with pulling it off
 	var shown_p := Vector3.INF
 	var shown_q := Quaternion.IDENTITY
 
@@ -1070,6 +1071,7 @@ static func tool_k(by: Dictionary, on: Dictionary) -> float:
 		"sword": return 1.3 if wood else .35
 		"knife": return .6 if wood else .15
 		"mace": return 1.7
+		"hammer", "crowbar": return 1.5
 		"spear": return .7
 		"stick": return .5
 		"limb", "fist", "gore": return .3

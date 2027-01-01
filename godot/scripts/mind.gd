@@ -18,15 +18,15 @@ static func enemy(a: F, b: F) -> bool:
 	return a != b and a.side() != b.side()
 
 
-## whom somebody fights who was called and lives nowhere. The troll and the dead take whoever is nearest. Men come for you, until one of those is too close or hits them
+## whom somebody fights who was called and lives nowhere. The troll, the dead and goblins take whoever is nearest. Men come for you, until one of those is too close or hits them
 static func _target(f: F, g) -> F:
 	var b := f.brain
 	var was: F = b.get("prey")
 	var best: F = g.me
-	if f.kind == "troll" or f.bony:
+	if f.kind == "troll" or f.bony or f.gob:
 		var l := 1e9
 		for t: F in [g.me] + g.foes:
-			if enemy(f, t) and alive(t):
+			if enemy(f, t) and alive(t) and not (f.gob and t.kind == "troll"): # no goblin is that brave
 				var d := t.pos().distance_to(f.pos()) * (.7 if t == was else 1.0)
 				if d < l:
 					l = d

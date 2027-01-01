@@ -10,6 +10,7 @@ const Ma := preload("res://scripts/machine.gd")
 const Wi := preload("res://scripts/wield.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Bones := preload("res://scripts/bones.gd")
+const Goblin := preload("res://scripts/goblin.gd")
 
 
 class Part:
@@ -110,6 +111,8 @@ var P := {}
 var root := S.Root.new()
 var title := "The man"
 var bony := false ## a skeleton: see bones.gd
+var gob := false ## a goblin: see goblin.gd
+var job := {} ## what a goblin is working at with its hands: at, along
 var snap := 0.0 ## it bites: so many seconds are left of it
 var tough := .035
 # where and how it stands
@@ -265,6 +268,11 @@ func _init(game, k: String, mine := false) -> void:
 		bony = true
 		title = "The skeleton"
 		C = Bones.body()
+	elif k == "goblin":
+		kind = "man"
+		gob = true
+		title = "The goblin"
+		C = Goblin.body()
 	blood = C.blood
 	tough = C.tough
 	hip_y = C.hip
@@ -320,7 +328,11 @@ func place(at: Vector3, yw: float) -> void:
 		b.ca = PackedVector3Array([-ax])
 		b.cb = PackedVector3Array([ax])
 		b.cr = PackedFloat32Array([r])
-		if kind == "man" and n == "head":
+		if gob and n == "head": # its neck comes from behind
+			b.ca.append(Vector3(-.125, -.12, 0))
+			b.cb.append(Vector3(-.06, -.06, 0))
+			b.cr.append(.045)
+		elif kind == "man" and n == "head":
 			b.ca.append(Vector3(-.03, -.2, 0))
 			b.cb.append(Vector3(-.015, -.12, 0))
 			b.cr.append(.055)
@@ -365,7 +377,7 @@ func turn_to(to: float, rate: float, most: float, dt: float) -> void:
 
 ## who he stands with
 func side() -> String:
-	return "me" if me else brain.get("clan", "dead" if bony else "men" if kind == "man" else "troll")
+	return "me" if me else brain.get("clan", "dead" if bony else "goblins" if gob else "men" if kind == "man" else "troll")
 
 
 ## he wears it over everything else
@@ -606,6 +618,7 @@ func _below(p: Part) -> Array[Part]:
 
 
 func limp(v: Vector3) -> void:
+	job = {}
 	if rag:
 		return
 	if arm != "" and (dead or out > 0.0 or randf() < .5):
@@ -807,7 +820,7 @@ func rise() -> void:
 # ---------------------------------------------------------------- pain, blood, will
 
 func own() -> String:
-	return "your" if me else "his" if kind == "man" and not bony else "its"
+	return "your" if me else "his" if kind == "man" and not bony and not gob else "its"
 
 
 func it() -> String:
@@ -1002,7 +1015,7 @@ func _cry_man(lvl: int, what: String) -> void:
 		if q[0] < cry_l and (q[0] < 1.0 or cry_s > sim.time) or q[0] == cry_l and (q[0] >= 3.0 or cry_s > sim.time):
 			return
 	cry_l = q[0]
-	var n: float = g.sfx.voice(self, k, q[1], pitch)
+	var n: float = g.sfx.voice(self, Goblin.VOICE[k] if gob else k, q[1], pitch)
 	cry_t = sim.time + n
 	cry_s = sim.time + minf(n, q[2])
 	mouth_t = sim.time + minf(n, q[3])
@@ -1236,6 +1249,11 @@ func strike_at(p: Part, pt: Vector3, w0: Dictionary, m: float, v: float, z: floa
 	var man := kind == "man"
 	if man:
 		var at := l
+		if gob:
+			at = l * (MAN.parts[R.base(p.n)][2] as Vector3) / p.h
+			if p.n == "head": # its neck does not come from below but from behind
+				at = Vector3(l.x, l.y * 1.4, l.z)
+			z /= C.size
 		if not w.sharp > .3 and l.y > -.05 and p.n == "head":
 			at.x = 0.0
 		w.at = at
@@ -1252,7 +1270,7 @@ func strike_at(p: Part, pt: Vector3, w0: Dictionary, m: float, v: float, z: floa
 				old = h
 		if not old.is_empty():
 			w.pre = old.d * .85
-	var h := Bones.strike(self, p, w, m, v) if bony else R.strike(p.n, w, m, v, z, behind)
+	var h := Bones.strike(self, p, w, m, v) if bony else R.strike(p.n, w, m / (C.size * C.size) if gob else m, v, z, behind)
 	h.raw = .5 * m * v * v * C.M / (m + C.M)
 	h.gap = a.gap
 	h.old = not old.is_empty()
@@ -1364,7 +1382,7 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	var by_hand: bool = o.get("by_hand", false)
 	var melee: bool = o.get("melee", false)
 	var man := kind == "man"
-	var burst_at: float = R.BURST[kind].get(p.n, R.BURST[kind].limb)
+	var burst_at: float = R.BURST[kind].get(p.n, R.BURST[kind].limb) * (C.size * C.size if gob else 1.0)
 	var bursts: bool = not sharp and h.E0 > burst_at and p.smashed < 8
 	_hit_sound(p, pt, h, bursts)
 	if h.has("fell"):
@@ -1451,7 +1469,7 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 			up = maxf(up, 1.6)
 		elif end == "" and not (h.stuck and not light):
 			up = 2.4 if man else 3.6
-			say("The blow knocks %s down." % ("you" if me else "him" if man else "it"))
+			say("The blow knocks %s down." % ("you" if me else "him" if man and not gob else "it"))
 	var through := false
 	if h.severed:
 		sever(p.n, Vector3(n.x * v * .4, 1, n.z * v * .4))
@@ -1572,7 +1590,7 @@ func _injure(p: Part, h: Dictionary, state: Dictionary, broken: bool) -> bool:
 	if p.n == "head" and broken:
 		down = true
 		knocked += 1
-		pass_out("The blow to the head knocks %s out." % ("you" if me else "him"), 14.0 + 8.0 * knocked)
+		pass_out("The blow to the head knocks %s out." % ("you" if me else "it" if gob else "him"), 14.0 + 8.0 * knocked)
 	return down
 
 
@@ -1983,19 +2001,21 @@ static func _girth(a: float, pad: float) -> float:
 ## the nearest place for a hand that a shoulder allows. h: seen from the breast, its own side is +z.
 ## was: how far round it was a moment ago. Above the shoulder the arm is free
 func arm_room(h: Vector3, was: float, jump := false) -> Array:
+	var sz: float = C.size if gob else 1.0 # all below is measured on a man
+	h /= sz
 	var free := smoothstep(.2, .4, h.y)
 	var over := smoothstep(.45, .7, h.y)
 	# reaching across low down the elbow stays bent, a stretched arm would lie inside the breast
 	var s := smoothstep(.05, -.15, h.z) * smoothstep(.34, .16, h.x) * (1.0 - free)
 	if s > 0.0:
-		var from: Vector3 = C.sh - P.chest.at
-		h = from + (h - from).limit_length((C.arm + C.fore) * lerpf(1.0, .87, s))
+		var from: Vector3 = (C.sh - P.chest.at) / sz
+		h = from + (h - from).limit_length((C.arm + C.fore) / sz * lerpf(1.0, .87, s))
 	var c := Vector2(h.x - SPINE, h.z)
 	var a := c.angle()
 	var lo := ACROSS - free * .6 - over * 1.5
 	var hi := BEHIND + free * .8
 	if over >= 1.0:
-		return [h, a]
+		return [h * sz, a]
 	var to := was + angle_difference(was, a)
 	if jump and a >= lo and a <= hi:
 		to = a
@@ -2008,7 +2028,7 @@ func arm_room(h: Vector3, was: float, jump := false) -> Array:
 		r = r * maxf(0.0, cos(off)) if not jump or a < lo or a > hi else r
 	# reaching across, the forearm has to fit in front of the breast as well
 	r = maxf(r, _girth(az, .05 + .09 * smoothstep(.2, -.5, az)) * (1.0 - free))
-	return [Vector3(cos(az) * r + SPINE, h.y, sin(az) * r), az]
+	return [Vector3(cos(az) * r + SPINE, h.y, sin(az) * r) * sz, az]
 
 
 ## the same for a place in the world. sb, o: the breast
@@ -2026,12 +2046,13 @@ func _elbow(k: int, sh: Vector3, to: Vector3, sb: Basis, o: Vector3) -> Vector3:
 	var pole := sb * (elb[k] as Vector3).normalized()
 	if kind != "man":
 		return pole
+	var sz: float = C.size if gob else 1.0
 	for i in 9:
 		var l := ik(sh, to, C.arm, C.fore, pole, 1.0)
 		var deep := 0.0
 		var out := Vector3.ZERO
 		for u in [.6, 1.0, 1.25, 1.5, 1.75]:
-			var q: Vector3 = sb.inverse() * ((sh.lerp(l[1], u) if u <= 1.0 else (l[1] as Vector3).lerp(l[3], u - 1.0)) - o)
+			var q: Vector3 = sb.inverse() * ((sh.lerp(l[1], u) if u <= 1.0 else (l[1] as Vector3).lerp(l[3], u - 1.0)) - o) / sz
 			var c := Vector2(q.x - SPINE, q.z)
 			var d := (_girth(c.angle(), .035) - c.length()) * smoothstep(.3, .15, q.y) * smoothstep(-.6, -.45, q.y)
 			if d > deep:
@@ -2226,7 +2247,7 @@ func _rest(near: bool, ff: float) -> Dictionary:
 
 ## the space a blow is measured in: from the breast, turned to what you aim at
 func _frame(at: Vector3) -> Transform3D:
-	var o := pos() + Vector3(0, (.45 if crawl else 1.37 + (hip_y - C.hip)) * (1.0 if kind == "man" else 1.9), 0)
+	var o := pos() + Vector3(0, (.45 if crawl else 1.37 + (hip_y - C.hip) / C.size) * C.size if kind == "man" else (.45 if crawl else 1.37 + (hip_y - C.hip)) * 1.9, 0)
 	var d := at - o
 	var a := clampf(atan2(d.y, maxf(.35, Vector2(d.x, d.z).length())), -1.05, .8)
 	frame_a = lerpf(frame_a, a, .35)
@@ -2302,6 +2323,15 @@ func step(dt: float, go: Vector3) -> void:
 	if blend > 0.0:
 		blend -= dt * .85
 		go = Vector3.ZERO
+	if job.get("hang", false): # a goblin hangs there by its hands
+		y = move_toward(y, job.at.y - Goblin.HANG, 5.0 * dt)
+		gap = y - sim.ground_at(root.p.x, root.p.z)
+		vy = 0.0
+		ground = false
+		root.v = ((job.at - root.p) * Vector3(1, 0, 1) * 8.0).limit_length(1.5)
+		root.goal = root.v
+		root.p.y = y
+		return
 	var step_up := .5 if kind == "man" else .7
 	var fl := sim.floor_at(root.p.x, root.p.z, y, step_up)
 	if fl[0] < y - .02:
@@ -2324,7 +2354,7 @@ func step(dt: float, go: Vector3) -> void:
 		ground = false
 		vy -= R.GRAV * dt
 		y = maxf(f, y + vy * dt)
-		if not me and y - f > .7:
+		if not me and y - f > (.7 if not gob else 2.3): # goblins land on their feet
 			fell = true
 			vmax = 0.0
 			limp(Vector3(root.v.x, vy - 1.0, root.v.z))
@@ -2462,7 +2492,7 @@ func fall_hurt(v: float) -> void:
 	if man and v > 12.8:
 		dead = true
 		limp(Vector3.ZERO)
-		return finish("The fall kills %s." % ("you" if me else "him"))
+		return finish("The fall kills %s." % ("you" if me else "it" if gob else "him"))
 	if v < (6.6 if man else 6.2) or dead:
 		return
 	if man and v < 8.2:
@@ -2512,7 +2542,7 @@ func _blow_time(dt: float) -> void:
 			g.sfx.play("w_big", 1.0, pos() + Vector3(0, 2, 0))
 			cry(1)
 		else:
-			g.sfx.play("w_" + (a.k if not a.k in ["stick", "torch"] else "mace"), .65 + .3 * a.pw, pos() + Vector3(0, 1.3, 0), 1.0 - .12 * a.pw)
+			g.sfx.play("w_" + (a.k if not a.k in ["stick", "torch", "hammer", "crowbar"] else "mace"), .65 + .3 * a.pw, pos() + Vector3(0, 1.3, 0), 1.0 - .12 * a.pw)
 			if randf() < .45:
 				cry(0)
 	if a.t >= a.W.dur:
@@ -2868,8 +2898,9 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 	var sz: float = C.size
 	var main := hand_side
 	var reach: float = C.arm + C.fore - .02
-	var F := _frame(aim_is if act.has("W") or me else (aim_is if aim != Vector3.ZERO else pos() + fwd() * 3.0 + Vector3(0, 1.37, 0)))
+	var F := _frame(aim_is if act.has("W") or me else (aim_is if aim != Vector3.ZERO else pos() + fwd() * 3.0 + Vector3(0, 1.37 * (sz if gob else 1.0), 0)))
 	var near: bool = brain.get("near", false) or not guard.is_empty()
+	var ms: float = sz if gob else 1.0 # the places for the hands are measured on a man
 	var hand := {}
 	var mid: Vector3 = spn + sb * P.chest.at
 	frame_o = F
@@ -2894,7 +2925,10 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 		elif me and g.charge > 0.0 and not g.throw_off and arm != "" and hold_r == null:
 			# drawn back for a throw: a spear lies along your aim, an axe goes over the shoulder
 			var c: float = g.charge
-			w = {H = Vector3(.1 - .24 * c, .3, .32), d = Vector3(.2 - .6 * c, 1, 0).normalized() if arm in ["axe", "mace"] else Vector3(1, .06, -.06).normalized(), e = Vector3.DOWN, go = false}
+			w = {H = Vector3(.1 - .24 * c, .3, .32), d = Vector3(.2 - .6 * c, 1, 0).normalized() if arm in ["axe", "mace", "hammer"] else Vector3(1, .06, -.06).normalized(), e = Vector3.DOWN, go = false}
+			rate = 16.0
+		elif not job.is_empty():
+			w = Goblin.hands(self, F)
 			rate = 16.0
 		elif hold_r == null:
 			w = _rest(near, ff)
@@ -2904,7 +2938,7 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 				m.q = w.q
 			var c := _ease("main", m, rate, dt)
 			var sh := _shoulder(sb, spn, main)
-			var h := F * (c.H as Vector3)
+			var h := F * (c.H * ms as Vector3)
 			if not sw.is_empty() and sw.far > 0.0 and sw.out < 1.0:
 				# the shoulder has gone ahead: the arm is stretched from where it really is
 				var hl := F.affine_inverse() * h
@@ -2913,7 +2947,7 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 				var ahead := sl.x + sqrt(maxf(.04, full * full - (hl.y - sl.y) ** 2 - (hl.z - sl.z) ** 2))
 				# somebody close by gets it from a bent arm, or the blade would land with its hilt
 				var room: float = (aim_is - F.origin).dot(F.basis.x) - gun().len * (.35 if act.dir.z > 0.0 else .45) + (.2 if act.dir.z > 0.0 else 0.0)
-				hl.x = lerpf(hl.x, minf(ahead, maxf(.34, room)), sw.far * (1.0 - sw.out))
+				hl.x = lerpf(hl.x, minf(ahead, maxf(.34 * ms, room)), sw.far * (1.0 - sw.out))
 				h = F * hl
 			h = _room(main, sh + (h - sh).limit_length(reach), sb, mid)
 			h = sh + (h - sh).limit_length(reach)
@@ -2949,9 +2983,9 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 				grip_m = Transform3D(F.basis, h)
 				blade = {a = sh, b = h + F.basis.x * .06, q = Quaternion.IDENTITY}
 			if arm == "" and shd.is_empty():
-				hand[-main] = F * mirror(Vector3(.34, .04 + (guard.y * .15 if not guard.is_empty() else 0.0), -.15), main)
+				hand[-main] = F * mirror(ms * Vector3(.34, .04 + (guard.y * .15 if not guard.is_empty() else 0.0), -.15), main)
 				if not guard.is_empty():
-					hand[main] = F * mirror(Vector3(.36, .08 + guard.y * .2, .1 + guard.x * .2), main)
+					hand[main] = F * mirror(ms * Vector3(.36, .08 + guard.y * .2, .1 + guard.x * .2), main)
 	# the free hand keeps the balance: up before the chest, pulled back when the other strikes
 	if kind == "man" and shd.is_empty() and arm != "" and not _pole() and not hand.has(-main) and (near or not sw.is_empty()) and hold_l == null:
 		# it reaches out ahead while the weapon is drawn back, and is torn back when the weapon comes
@@ -2963,7 +2997,7 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 			fh = fh.lerp(Vector3(.16, -.3, -.34) if back else Vector3(.44, -.06, -.26), u1).lerp(Vector3(-.1, -.3, -.46) if back else Vector3(-.12, -.22, -.4), u2).lerp(fh, smoothstep(act.W.hit + .1, act.W.dur, act.t))
 		var o := _ease("off", {H = mirror(fh, main), d = Vector3.RIGHT, e = Vector3.UP, go = false}, 11.0, dt)
 		var s0 := _shoulder(sb, spn, -main)
-		hand[-main] = s0 + (F * (o.H as Vector3) - s0).limit_length(reach * .97)
+		hand[-main] = s0 + (F * (o.H * ms as Vector3) - s0).limit_length(reach * .97)
 	if kind == "troll" and act.has("W"):
 		hand.merge(Troll.hands(self, act, func(k): return _shoulder(sb, spn, k)), true)
 		for k in hand:
@@ -3041,7 +3075,7 @@ func _pose_crawl(dt: float) -> void:
 	var yb := Basis(Vector3.UP, yaw)
 	phase = fposmod(phase + root.v.length() * dt * 1.1 / sz, 1.0)
 	var a := sin(phase * TAU)
-	var hp := Vector3(root.p.x, y + (.11 if bony else .16 if kind == "man" else .5), root.p.z)
+	var hp := Vector3(root.p.x, y + (.11 if bony else .16 * sz if kind == "man" else .5), root.p.z)
 	hip_y = .5 * C.hip
 	var hb := yb * Basis(Vector3.RIGHT, a * .1) * Basis(Vector3.BACK, -1.5)
 	var sb := yb * Basis(Vector3.RIGHT, -a * .12) * Basis(Vector3.BACK, -1.28 - ts.z * .3 + (.3 * absf(Bones.lunge(self)) if bony else 0.0))
@@ -3071,9 +3105,9 @@ func _hang_arms(_dt: float) -> void:
 	if rag or crawl:
 		if arm != "":
 			var p: Part = P["forearm_" + ("R" if hand_side > 0 else "L")]
-			arm_node.global_transform = p.tf * Transform3D(Basis.IDENTITY, Vector3(gun().len * .5 - .08, -.17, 0))
+			arm_node.global_transform = p.tf * Transform3D(Basis.IDENTITY, Vector3(gun().len * .5 - .08, -.135 if gob else -.17, 0))
 			var x := p.tf.basis.x
-			var h := p.tf * Vector3(0, -.17, 0)
+			var h := p.tf * Vector3(0, -.135 if gob else -.17, 0)
 			blade = {a = h, b = h + x * gun().len, q = p.tf.basis.get_rotation_quaternion()}
 		if not shd.is_empty():
 			var p: Part = P["forearm_" + ("L" if hand_side > 0 else "R")]
@@ -3163,6 +3197,8 @@ func _shape(p: Part, mesh: Mesh, m: Material, at := Vector3.ZERO) -> void:
 func _build() -> void:
 	if bony:
 		return _build_bones()
+	if gob:
+		return _build_goblin()
 	var troll := kind == "troll"
 	var pick := func(a: Array): return a[randi() % a.size()]
 	var skin := Mo.troll_skin() if troll else null
@@ -3269,6 +3305,27 @@ func _build_bones() -> void:
 			Mo.add(p.foot, Mo.bones("foot" + n.right(2)), skin)
 		for m in p.node.find_children("*", "MeshInstance3D", true, false):
 			m.layers = 2
+
+
+func _build_goblin() -> void:
+	var skin := Mo.goblin_skin(randi() % 4)
+	for n in P:
+		var p: Part = P[n]
+		p.node = Node3D.new()
+		g.world.add_child(p.node)
+		_shape(p, Mo.goblin(n), skin)
+		if n in ["chest", "belly"]:
+			Mo.add(p.node, Mo.goblin(n + "_rag"), Mo.both(skin))
+		elif R.base(n) == "shin":
+			p.foot = Node3D.new()
+			p.foot.position = Vector3(0, -.125, 0)
+			p.node.add_child(p.foot)
+			var ft := Mo.add(p.foot, Mo.goblin("foot" + n.right(2)), skin)
+			ft.set_meta("shape", true)
+			ft.set_meta("skin", true)
+		for m in p.node.find_children("*", "MeshInstance3D", true, false):
+			m.layers = 2
+	_insides()
 
 
 ## the face lives: it blinks, looks at you, snarls in a blow, screams, and goes slack in the end

@@ -27,15 +27,18 @@ const WEAPONS := {
 	sword = {j = 135.0, kg = 1.2, len = .95, wind = .21, hit = .35, dur = .65, cost = 5.0, cut = true, stab = true, w = {R = .05, sharp = .95, hard = 1.0, edge = .12, wedge = .05, t0 = .0015, cut = .13, max = .2}},
 	axe = {j = 140.0, kg = .9, len = .55, wind = .26, hit = .42, dur = .78, cost = 5.5, cut = true, stab = false, w = {R = .05, sharp = .95, hard = 1.0, edge = .1, cut = .11, max = .14}},
 	mace = {j = 165.0, kg = 1.7, len = .68, wind = .31, hit = .49, dur = .91, cost = 7.5, cut = true, stab = false, w = {R = .032, sharp = 0.0, hard = 1.0, max = .1}},
+	hammer = {j = 95.0, kg = 1.1, len = .42, wind = .2, hit = .33, dur = .64, cost = 4.5, cut = true, stab = false, w = {R = .022, sharp = 0.0, hard = 1.0, max = .1}},
+	crowbar = {j = 120.0, kg = 1.6, len = .62, wind = .27, hit = .43, dur = .8, cost = 6.0, cut = true, stab = true, w = {R = .02, sharp = 0.0, hard = 1.0, max = .1}},
 	torch = {j = 70.0, kg = .8, len = .66, wind = .19, hit = .33, dur = .62, cost = 4.0, cut = true, stab = true, w = {R = .035, sharp = 0.0, hard = .45, max = .1}},
 	spear = {j = 120.0, kg = 1.3, len = 1.9, wind = .19, hit = .3, dur = .6, cost = 5.0, cut = false, stab = true, w = {R = .022, sharp = .95, hard = 1.0, cut = .07, thin = true, max = .5}},
 }
+const IRONS := ["mace", "hammer", "crowbar"] ## what only crushes, and is iron
 const STAB := {j = 120.0, kg = 1.2, len = .95, wind = .19, hit = .3, dur = .6, cost = 5.0, cut = true, stab = true, w = {R = .02, sharp = .95, hard = 1.0, cut = .07, thin = true, max = .4}}
 const JAB := {j = 65.0, kg = .3, len = .34, wind = .11, hit = .2, dur = .4, cost = 2.5, cut = true, stab = true, w = {R = .013, sharp = .95, hard = 1.0, cut = .05, thin = true, max = .2}}
 const THRUST := {sword = STAB, knife = JAB} ## what both cuts and stabs, when it stabs
-const ARMJ := {spear = 900.0, axe = 2600.0, sword = 6500.0, knife = 4500.0, mace = 5500.0, stick = 420.0, torch = 700.0}
+const ARMJ := {spear = 900.0, axe = 2600.0, sword = 6500.0, knife = 4500.0, mace = 5500.0, hammer = 3200.0, crowbar = 12000.0, stick = 420.0, torch = 700.0}
 ## the wood of each handle
-const SHAFT := {spear = 0xa07a4a, axe = 0x9a6f40, mace = 0x5a4030, torch = 0x6b4c2e}
+const SHAFT := {spear = 0xa07a4a, axe = 0x9a6f40, mace = 0x5a4030, torch = 0x6b4c2e, hammer = 0x7a5836}
 static var _arms := {}
 
 
@@ -79,7 +82,7 @@ static func weapon(k: String, cut := Vector2(0, 1), thrust := false) -> Dictiona
 
 static func arm_item(k: String, cut := Vector2(0, 1), c := 0) -> Dictionary:
 	var w := weapon(k, cut)
-	var blunt := k in ["mace", "stick", "torch"] or (cut.y < .97 and k != "axe")
+	var blunt := k in IRONS or k in ["stick", "torch"] or (cut.y < .97 and k != "axe")
 	var p := {k = k, mat = "Oak" if k in ["stick", "torch"] else "Iron", kg = w.kg, t = 4, sharp = 0 if blunt else 95, a = [0, 0, 0], b = [w.len, 0, 0]}
 	if k == "stick":
 		p.merge({cut = cut, c = c, name = "broken stick", brk = {ax = 0, lo = null, hi = randf() * 99.0}})
@@ -87,7 +90,7 @@ static func arm_item(k: String, cut := Vector2(0, 1), c := 0) -> Dictionary:
 		p.cut = cut
 		p.name = "broken " + k
 		if cut.x > 0.0:
-			p.name = {spear = "short spear", axe = "axe head", mace = "mace head", torch = "torch head", sword = "sword point", knife = "knife point"}[k]
+			p.name = {spear = "short spear", axe = "axe head", mace = "mace head", torch = "torch head", sword = "sword point", knife = "knife point", hammer = "hammer head", crowbar = "piece of a crowbar"}[k]
 	return p
 
 

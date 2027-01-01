@@ -625,7 +625,7 @@ func play() -> void:
 		say("Tab frees the mouse for these panels. Hold Ctrl to sneak.")
 		hud.story("The king of this valley sits in his camp, at the end of the path.\nKill him, and his hold on the land ends.", 9.0)
 	else:
-		say("Tab frees the mouse for these panels. Call a foe with 1, 2 or 4, or pull the lever with E.")
+		say("Tab frees the mouse for these panels. Call a foe with 1, 2, 4 or 5, or pull the lever with E.")
 
 
 func stop() -> void:
@@ -779,6 +779,29 @@ func call_bones() -> F:
 	return f
 
 
+## a gang of goblins, somewhere behind you. They come when they think you do not look
+func call_goblins() -> Array:
+	var l := []
+	var n: int = mini(3 + int(randf() < .4), 5 - foes.filter(func(f): return f.on and not f.dead and not f.crip).size())
+	if mode != "play" or n < 1:
+		return l
+	_clean_up()
+	var gang := F.Goblin.new_gang()
+	var a := me.yaw + PI + randf_range(-.6, .6)
+	for i in n:
+		var f := F.new(self, "goblin")
+		f.will = foe_will
+		F.Goblin.join(f, gang, i == 0)
+		var at := _free_spot(me.pos() * Vector3(1, 0, 1), a + (i - n * .5) * .3, randf_range(16.0, 20.0), .4)
+		at.y = sim.ground_at(at.x, at.z)
+		f.place(at, atan2(at.z - me.root.p.z, me.root.p.x - at.x))
+		foes.append(f)
+		l.append(f)
+	F.Goblin._laugh(l[0])
+	say("Something giggles behind you.")
+	return l
+
+
 ## old bodies go when there are many
 func _clean_up() -> void:
 	var l := foes.filter(func(f): return f.dead or f.crip)
@@ -825,6 +848,8 @@ func footstep(f: F, at: Vector3) -> void:
 		sfx.play("bigstep", .7, at)
 	elif f.bony:
 		sfx.play("bonestep", .5, at, f.pitch * randf_range(.9, 1.1))
+	elif f.gob: # bare feet, and hardly to be heard when it sneaks
+		sfx.play("tread", STEPS * .7 * (1.0 - .85 * f.duck), at, randf_range(1.25, 1.45))
 	else:
 		# louder when you sprint, softer when you sneak
 		sfx.play("tread", (MY_STEPS if f == me else STEPS) * (1.0 - .6 * f.duck) * clampf(f.root.v.length() / 3.4, .5, 1.7), at, randf_range(.85, 1.1), f == me)
@@ -1032,7 +1057,7 @@ func _bite(dt: float) -> void:
 		var k: String = b.pt.k
 		var axe := k == "axe"
 		var sg := F.tip(b.pt)
-		if (sg == 0 and not axe) or k == "mace" or not (b.pt.get("mat", "") == "Iron" or k == "shard"):
+		if (sg == 0 and not axe) or k in R.IRONS or not (b.pt.get("mat", "") == "Iron" or k == "shard"):
 			continue
 		var n := b.v.length()
 		if n < 5.0:
@@ -1220,7 +1245,7 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 	if not blow: # a touch only nicks
 		w.max = minf(w.get("max", 1.0), .01 + e * .001)
 	if w.sharp == 0.0:
-		w.blunt = .6 if a.k == "mace" else 1.0
+		w.blunt = .6 if a.k in R.IRONS else 1.0
 	var loc: Vector3 = p.b.to_l(pt)
 	var h := t.strike_at(p, pt, w, m, v, loc.z, (p.b.q * Vector3.RIGHT).dot(n) > .2)
 	h.edged = w.has("edge") and not w.get("thin", false) # a knife takes no limbs off
@@ -1412,7 +1437,7 @@ func cut_line(r: S.Rope, e: float, by: Dictionary, pt: Vector3) -> bool:
 	var need: float = R.ROPES[r.kind].cut if R.ROPES.has(r.kind) else 950.0
 	var k: String = by.get("k", "")
 	var c := 7.0 if k in ["axe", "sword", "knife"] else 2.5 if k in ["spear", "shard"] or by.has("brk") else .08 if k == "fist" else 1.0
-	r.dam += e * (c if r.kind == "Rope" else 1.5 if k in ["axe", "mace"] else 1.0) / need
+	r.dam += e * (c if r.kind == "Rope" else 1.5 if k == "axe" or k in R.IRONS else 1.0) / need
 	fx.chips(pt, 5, Color(.75, .68, .5), 1.2)
 	sfx.play("chop" if r.kind == "Rope" else "metal", .5, pt)
 	if r.dam < 1.0:
@@ -2133,7 +2158,7 @@ func _belt_place(p: Dictionary) -> Array:
 	if L > 1.2:
 		return ["chest", Transform3D(F.frame3(Vector3(-.05, 1, .3 * s).normalized(), Vector3.RIGHT), Vector3(-.2, .02, 0))]
 	var x := Vector3(-.45, -.88, -.06 * s).normalized()
-	if p.k in ["axe", "mace"]: # the head rests on the belt
+	if p.k in ["axe", "mace", "hammer"]: # the head rests on the belt
 		x = Vector3(.12, 1, 0).normalized()
 		return ["belly", Transform3D(F.frame3(x, Vector3.LEFT), Vector3(.02, .1, -.23 * s) - x * (L * .5 - .06))]
 	return ["belly", Transform3D(F.frame3(x, Vector3(0, 0, 1)), Vector3(.1, .08, -.23 * s) + x * (L * .5 - .14))]
@@ -2233,7 +2258,7 @@ func throw_() -> void:
 		_let_go()
 	b.damp = 1.6
 	var k: String = b.pt.get("k", "limb")
-	var v := minf(70.0, sqrt(2.0 * 235.0 * push * pow(me.str, 1.25) / (b.m + .55))) * (.3 + .7 * c) * (.85 if k in ["axe", "mace"] else .75 if k in ["sword", "knife"] else 1.0)
+	var v := minf(70.0, sqrt(2.0 * 235.0 * push * pow(me.str, 1.25) / (b.m + .55))) * (.3 + .7 * c) * (.85 if k in ["axe", "mace", "hammer"] else .75 if k in ["sword", "knife"] else 1.0)
 	b.v = _arc(b.p, goal, v)
 	var flat := maxf(.05, Vector2(b.v.x, b.v.z).length())
 	var h := Vector3(b.v.x, 0, b.v.z).normalized()
@@ -2245,7 +2270,7 @@ func throw_() -> void:
 	b.fly = F.long_half(b) > 0.0
 	var sg := F.tip(b.pt) if F.tip(b.pt) != 0 else 1
 	b.free_t = sim.time + .4
-	if k in ["axe", "mace"]:
+	if k in ["axe", "mace", "hammer"]:
 		var far := goal - b.p if goal.distance_to(b.p) <= 13.0 else look_dir() * 30.0
 		var t := maxf(.1, (Vector2(far.x, far.z).length() - .3) / flat)
 		var z := Vector3.UP.cross(h).normalized()
@@ -2270,7 +2295,7 @@ func _fly() -> void:
 			continue
 		var n := maxf(.01, b.v.length())
 		var w := b.v / n
-		var spin: bool = b.pt.k in ["axe", "mace"]
+		var spin: bool = b.pt.k in ["axe", "mace", "hammer", "crowbar"]
 		var sharp := F.tip(b.pt)
 		var a := b.q * Vector3.RIGHT * (sharp if sharp != 0 else 1)
 		var g := sim.ground_at(b.p.x, b.p.z)
@@ -2616,6 +2641,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_2: call_troll()
 			KEY_3: call_man("", true)
 			KEY_4: call_bones()
+			KEY_5: call_goblins()
 			KEY_R:
 				if me.dead:
 					stop()

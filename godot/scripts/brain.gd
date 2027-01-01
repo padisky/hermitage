@@ -26,6 +26,8 @@ static func think(f: F, you: F, dt: float, all: Array) -> Vector3:
 		# he has lost his legs and wants to live
 		_turn(f, atan2(d.z, -d.x), 1.5, dt)
 		return f.fwd() * (.15 + .2 * f.arms()) * f.weak
+	if f.gob:
+		return F.Goblin.think(f, you, dt, dist, all)
 	if not you.on or you.dead:
 		return Vector3.ZERO
 	return _man(f, you, dt, d, dist, all)
@@ -52,6 +54,22 @@ static func _route(f: F, go: Vector3, dt: float) -> Vector3:
 	return go
 
 
+## his weapon lies on the ground and he is near it: he picks it up. Returns where he has to go for that
+static func _fetch(f: F, dist: float, _dt: float) -> Vector3:
+	if f.arm == "" and f.lost and not f.lost.gone and not f.lost.held and f.lost.stick.is_empty() and f.arms() > 0:
+		var q := f.lost.p - f.root.p
+		q.y = 0.0
+		if q.length() < 1.1:
+			var kk: String = f.lost.pt.get("name", f.lost.pt.k)
+			f.take(f.lost)
+			f.lost = null
+			f.brain.rest = .8
+			f.say("%s picks up its %s." % [f.title, kk] if f.bony or f.gob else "He picks up his %s." % kk)
+		elif q.length() < 5.0 and dist > 1.6:
+			return q.normalized() * 3.0
+	return Vector3.ZERO
+
+
 static func _man(f: F, you: F, dt: float, d: Vector3, dist: float, all: Array) -> Vector3:
 	var b := f.brain
 	var sk := f.skill
@@ -66,18 +84,9 @@ static func _man(f: F, you: F, dt: float, d: Vector3, dist: float, all: Array) -
 	b.guard_t = b.get("guard_t", 0.0) - dt
 	if b.guard_t <= 0.0:
 		f.guard = {}
-	# his weapon lies on the ground and he is near it: he picks it up
-	if f.arm == "" and f.lost and not f.lost.gone and not f.lost.held and f.lost.stick.is_empty() and f.arms() > 0:
-		var q := f.lost.p - f.root.p
-		q.y = 0.0
-		if q.length() < 1.1:
-			var kk: String = f.lost.pt.get("name", f.lost.pt.k)
-			f.take(f.lost)
-			f.lost = null
-			b.rest = .8
-			f.say("%s picks up its %s." % [f.title, kk] if f.bony else "He picks up his %s." % kk)
-		elif q.length() < 5.0 and dist > 1.6:
-			return q.normalized() * 3.0
+	var back_ := _fetch(f, dist, dt)
+	if back_ != Vector3.ZERO:
+		return back_
 	if f.flinch > 0.0 or f.stun > 0.0:
 		if f.stun > 0.0:
 			f.guard = {}
@@ -159,11 +168,13 @@ static func _man(f: F, you: F, dt: float, d: Vector3, dist: float, all: Array) -
 	return _route(f, (f.fwd() * go + f.right() * side) * slow, dt) + push
 
 
-static func _blow(f: F, you: F, k: String, follow: bool) -> void:
+static func _blow(f: F, you: F, k: String, follow: bool, stab := false) -> void:
 	var sk := f.skill
 	var di := _pick(f, you, k)
 	if follow and di.z == 0.0 and randf() < .7: # the easiest way on is back from the other side
 		di = F.dir_of(.95 if f.act.dir.x < 0.0 else -.95, randf_range(-.2, .7))
+	if stab:
+		di = Vector3(0, 0, 1)
 	var w: Dictionary = f.gun(di.z > 0.0).duplicate()
 	var quick: bool = f.rip > f.sim.time
 	var wind: float = w.wind * (.9 if quick else 1.75 - .45 * sk) + (.03 if quick else .14)
