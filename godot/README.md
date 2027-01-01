@@ -1,0 +1,77 @@
+# Hermitage in Godot 4.2.2
+
+Open `project.godot` and press F5. It starts in building. "Enter the valley" starts the adventure at the mouth of the valley; Enter runs your machine where you built it; Esc goes back. "Build before the king's camp" moves the building place into the valley.
+
+| File | What it holds |
+|---|---|
+| scripts/solver.gd | the physics, same as `physics.js`, 960 small steps a second |
+| scripts/rules.gd | materials, weapons, armour, layers of the body, `strike()` |
+| scripts/machine.gd | building parts, blueprint to physics, how things break |
+| scripts/fighter.gd | one body for you, men and troll: wounds, walking, blows |
+| scripts/wield.gd | weapons and shields in the hands as real things: weight, speed, what they touch |
+| scripts/brain.gd | how the others fight |
+| scripts/mind.gd | what those in the valley see and hear, how they call for help, search, lose heart, flee and beg |
+| scripts/troll.gd | what the troll does: slam, sweep, grab and throw, boulders |
+| scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
+| scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
+| scripts/game.gd | input, hands, throwing, hits, camera |
+| scripts/editor.gd | building with the mouse: tools, handles, flat views, loads in colour |
+| scripts/shaping.gd | what moving, turning, resizing and gears do to a plan. No graphics |
+| scripts/trial.gd | tests your machine in the background: what would snap, what moves where |
+| scripts/fire.gd | what burns, how fire spreads, how burnt wood gives way, torches, earth, how others react |
+| scripts/burns.gd | people on fire: clothes, skin, flesh, panic and rolling |
+| scripts/flames.gd | flames, smoke, embers, their light, black wood and burnt skin |
+| scripts/ui.gd | colours, letters and buttons of all panels |
+| scripts/land.gd, models.gd, fx.gd, sfx.gd, hud.gd | the look, the sound, the words |
+| scripts/look.gd | light, sky, weather, pixels, ink. `HOURS` and `SKIES` at the top hold all colours and strengths; `set_` the switches. Your own settings are kept in `user://look.cfg` |
+| tools/cut_troll.py, cut_men.py, cutter.py, build_model.gd | cut the troll out of TrollTexture.fbx, and the body and six heads of the men out of BodyTexture.fbx and HeadTextures.fbx (needs Blender), and write models/troll.res and men.res. Hair and beards are grown by cut_men.py. How to run them stands at the top of each. `SHAPE` in models.gd is the outline of the cut body: clothes and armour follow it |
+| tools/make_sounds.py | makes the footsteps, the blows on flesh, wood and dull metal, rain, thunder and fire. `MY_STEPS` and `STEPS` in game.gd are how loud your own steps and those of others are |
+| tools/make_fire_sounds.py | wood that catches, bursting knots, burning flesh, earth, the roar of a big fire |
+
+Tests (use the `_console` program):
+- `--headless --path godot --script res://tests/test_physics.gd`: same numbers as the browser version
+- `--headless --path godot --script res://tests/test_play.gd`: builds, throws, fights
+- `--headless --path godot --script res://tests/valley.gd -- <folder> [names]`: the valley. Names: views ground fast sneak raid beg wounds troll king smash machines duel fps. `plain` uses the slow solver. views, beg and fps need a window
+- `--headless --path godot --script res://tests/senses.gd`: what guards notice (shouts, hills, built things, a thrown sword in the back)
+- `--headless --path godot --script res://tests/arms.gd`: no arm goes through the body or round the back (add names of weapons or scenes, `-- where` shows each bad moment)
+- `--path godot --script res://tests/test_input.gd`: real mouse and keys, opens a window
+- `--path godot --script res://tests/shots.gd -- <folder>`: takes pictures
+- `--path godot --script res://tests/shots_close.gd -- <folder>`: wounds up close, and a check that no surface is inside out
+- `--headless --path godot --script res://tests/hands.gd`: drop and throw the shield, put the weapon away and draw it. Names: drop throw close sheath
+- `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
+- `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
+- `--path godot --script res://tests/shots_fire.gd -- <folder>`: pictures of fire, needs a window
+- When a script has a mistake, a test hangs without a word. Check first: `--headless --path godot --check-only --script res://scripts/game.gd`
+
+Not brought over: animals, gathering, crafting, saving a game, strength training and the guided build.
+
+## Good to know
+- Wheels: a wheel is a gear part with `wheel = true`. For the solver it is a body with `disc > 0`, no boxes and one capsule, whose `cr` is half its thickness. It touches the ground with its round edge. Solver.cpp and solver.gd both know it.
+- Trees stop rolling and thrown things only through `_trees()` in game.gd: trunks become real bodies while something heavy moves near them.
+- Fire: each piece of wood is a row of spots (`Spot` in fire.gd) with heat, flame and wood left. `CHAR` is how fast wood burns away: everything about 100 times faster than real. Burnt wood lowers `bsig` and the strength of its joints, the physics does the rest. Trees, grass and wooden weapons do not burn.
+- `DEEP` in burns.gd: seconds in a full flame until skin is red, blisters, is burnt to the flesh, is gone. Burning people are steered by `panic()`, not by mind.gd or brain.gd.
+- The ground is exactly flat within `FLAT` of the middle, so machines stand as they always did. Outside it `sim.ground_at()` gives the height; the solver knows the same hills in C++ and in script (`hills` in solver.gd). Never assume the ground is at 0.
+- Parts of the camp have `camp = true` and ids from 5000. They are never saved with your machine and cannot be selected.
+- People in the valley appear when you come within 88 m (`_arrive()` in game.gd). Those with `brain.home` think with mind.gd; those called with 1 and 2 only fight. What makes a noise calls `noise()`.
+- Wounds last: a limb that `hang`s is useless until `splint()` in fighter.gd. Splinted it works, weakly; two sleeps by a fire heal it. `sleep()` in game.gd does the rest: time of day, blood, pain, and everybody goes back to his place.
+- The troll's moves are in `MOVES` in troll.gd. Its arm and club are traced as they are drawn, so you can duck under a sweep. A sweep also breaks walls and machines. What it throws must not have `thrown` set, or it would spare you.
+- Graves, dead trees, skulls, crows and the ruined keep are switched off: `SIGNS` at the top of land.gd brings them back.
+- Faces are painted by a shader, `face()` in models.gd. `_mimic()` in fighter.gd moves them: blinking, anger, screaming, dead eyes.
+- The game counts in 60 steps a second. `frame()` in game.gd draws the moments in between, so read positions from the bodies, never from the nodes.
+- The physics runs in C++: `native/solver.cpp`, built by `native/build.bat` (needs Visual Studio with C++) into `hermitage.dll`. A Godot that is open keeps using the old one until you restart it. If the dll is missing, the game falls back to the same solver in script, only much slower. solver.gd is the bridge: never write `sim.ignore` or `sim.soft` by hand, use `pass_through()` and `let_part()`.
+- Meshes from `box()`, `cyl()`, `ball()` and `loft()` in models.gd are shared. Never change one you got from there.
+- A weapon is a dictionary. `cut` says which piece of the whole weapon it is, `R.weapon()` works out what that piece can still do, `R.halves()` breaks it. `me.gun()` is what is in the hand now: do not read `R.WEAPONS[arm]` directly.
+- Torn bodies: `burst()`, `_rip()`, `_torn()` and `_gib()` in fighter.gd. At most 45 loose lumps lie about, then the oldest goes. At most 10 corpses.
+- Wounds with a shape: `_reshape()` in fighter.gd decides how big and how deep, `carve()` in models.gd (and the same in `native/carve.h`) bends the mesh. Skin, clothes and armour are bent together. At most 8 on one body part, light ones are only painted. `shots.gd -- <folder> dents` shows one of each.
+- Moving and striking: nothing in a pose may jump. Hands run on springs (`_ease()`), the path of a blow is `_way()` and `swing()`, the feet are `_step_feet()`, the hips turn before the shoulders and the shoulders before the arm. A weapon is stopped with `halt()`, never by setting `act.stop`. `tests/smooth.gd` measures the jumps (add `-- where` to see when).
+- Arms: `arm_room()` says where a hand can be, seen from the breast. The pose (`_room()`) and the real weapon (`_drive()` in wield.gd) both obey it, `_elbow()` keeps the elbow outside the trunk. A blow that starts inside the body loses its strength there, so draw it back beside or in front of it.
+- Senses: noises made in one moment are heard by all in the next (`heard`). `Mind.shown()` looks for head, shoulders and belly, past hills and everything built.
+- One blow runs into the next: `open()` says when, `start_blow()` shortens the way, `want` in game.gd keeps an early click for half a second. Foes do it too (`combo` in brain.gd).
+- Shape of an attack: `DRAWN`, `LANDS` and `RUN_OUT` in fighter.gd say where the hand is drawn back, where it lands and where it runs out, for a cut from the right, left, above and below. `_bow()` joins them, `EL_DRAWN` and `EL_OUT` turn the elbow out. The arm is stretched from where the shoulder really is (`far`), less so when somebody stands very close. After changing any of it, run `blades.gd -- reach speeds` and set `DRIVE` in wield.gd again. `shots.gd -- <folder> moves` draws every attack and every way of walking.
+- Weapons and shields (`wield.gd`): the pose only says where the hand wants them, `_drive()` pushes them there with limited strength, `_touch()` finds what they meet. Whatever is met first counts: shield, other weapon, body or machine. There is no blocking by direction. Damage comes from `joules()`, the true speed of the spot that lands; `DRIVE` makes a clean blow worth what the table in rules.gd says. A weapon that only brushes somebody nicks. Foes can hit each other. `guard_p` in game.gd is where the mouse holds your shield, `cover()` in fighter.gd is where a guard has to be. `tests/blades.gd` measures all of it.
+- Broken limbs: `HEAVY` and `HANG` in fighter.gd are how stiff and how far they swing, `_haul()` carries them along with the body. Push a body part with `push()`, not with `sim.vpush()`.
+- Dummies have `brain.dummy` and never strike.
+- Whatever is slow the first time goes into `warm()` in models.gd, so that it happens while loading and not in a fight.
+- Speed: `tests/bench.gd` (add `-- window` for frames a second) and `tests/hitch.gd` (single slow pictures). The counter in the corner is `_count()` in game.gd.
+- Bodies that lie still are left out of the solver (`_who_moves()` in solver.gd). Anything that ties or frees one must set `sim.stir = true`.
+- `shots.gd -- <folder> strips` makes rows of pictures of walking, running, blows, falling and getting up.
