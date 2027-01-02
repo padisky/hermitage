@@ -58,8 +58,8 @@ static func choose(m: M) -> Dictionary:
 	for p in m.parts:
 		if not (held.has(int(p.id)) or p.get("dug", false)) or p.k == "platform" and p.get("dug", false):
 			continue
-		if p.get("dug", false) and p.a[1] <= m.pit_floor(M.v(p.a)) + .06 and p.b[1] <= m.pit_floor(M.v(p.b)) + .06:
-			continue # it lies in the ground from end to end
+		if p.get("dug", false) and _buried(m, p, length_of(p)) > length_of(p) * .6:
+			continue # it lies in the ground, or nearly
 		var s := sag(p)
 		if s >= LEAST:
 			l.append([s * (1.0 if held.has(int(p.id)) else .1), int(p.id)])
@@ -128,14 +128,27 @@ static func grow(m: M, p: Dictionary, b: S.Body, length: float) -> Array[S.Body]
 	return segs
 
 
+## how much of a dug part is fixed: all of it that touches earth, also the lower edge of a thick slanted one
 static func _buried(m: M, p: Dictionary, length: float) -> float:
 	var a := M.v(p.a)
 	var b := M.v(p.b)
-	if a.y > b.y:
+	if m.dug_end(p) > 0:
 		var c := a
 		a = b
 		b = c
-	return clampf((m.pit_floor(a) - a.y) / maxf(.01, b.y - a.y), 0.0, .6) * length
+	var u := (b - a) / length
+	var low: float = M.part_r(p) # from its middle line to its lowest edge. The solver rounds off the ends of every piece
+	if M.boxy(p):
+		var sh := M.shape(p)
+		low = absf((sh.q * Vector3.UP).y) * sh.h[0].y + absf((sh.q * Vector3.BACK).y) * sh.h[0].z
+	var root := .12
+	var n := ceili(length / .05)
+	for i in n + 1:
+		var x := a + u * length * i / n
+		var pit := m.pit_floor(x)
+		if x.y - low < (pit if pit < 0.0 else m.sim.ground_at(x.x, x.z)) + .02:
+			root = length * i / n + .05
+	return root
 
 
 ## the same wood, but only this long. Inside the part the pieces overlap, so that nothing slips in between
@@ -163,9 +176,8 @@ static func weigh(s: S.Body, m: float, all: float, length: float) -> void:
 	var h := s.bh[0] if s.bo.size() > 0 else Vector3(s.bl * .5, s.cr[0], s.cr[0])
 	var ii := M.box_inertia(m, h)
 	var more := .2 * m * length * length / 12.0
-	for k in 3:
-		if k != (s.bx if s.bend else 0):
-			ii[k] += more
+	for k in 3: # about its own length too: a row of pieces that roll too easily starts to buzz
+		ii[k] = maxf(ii[k], more) if k == (s.bx if s.bend else 0) else ii[k] + more
 	s.set_mass(maxf(m, all * .02), ii)
 
 

@@ -18,7 +18,7 @@ func _initialize() -> void:
 					var i := 2
 					for x in [-1.3, 1.3]:
 						l += ',{"id":%d,"k":"beam","mat":"Oak","a":[%f,0.5,-1],"b":[%f,0.5,1],"t":%d}' % [i, x, x, t]
-						l += ',{"id":%d,"back":false,"crank":false,"dug":false,"k":"gear","mat":"Oak","n":[0,0,-1],"odd":false,"on":2,"rad":0.5,"smooth":true,"wheel":true,"wide":0.14,"a":[%f,0.5,-1.16]},{"id":%d,"back":false,"crank":false,"dug":false,"k":"gear","mat":"Oak","n":[0,0,-1],"odd":false,"on":2,"rad":0.5,"smooth":true,"wheel":true,"wide":0.14,"a":[%f,0.5,1.16]}' % [i + 1, x, i + 2, x]
+						l += ',{"id":%d,"back":false,"crank":false,"dug":false,"k":"gear","mat":"Oak","n":[0,0,-1],"odd":false,"on":%d,"rad":0.5,"smooth":true,"wheel":true,"wide":0.14,"a":[%f,0.5,-1.16]},{"id":%d,"back":false,"crank":false,"dug":false,"k":"gear","mat":"Oak","n":[0,0,-1],"odd":false,"on":%d,"rad":0.5,"smooth":true,"wheel":true,"wide":0.14,"a":[%f,0.5,1.16]}' % [i + 1, i, x, i + 2, i, x]
 						i += 3
 				else:
 					for x in [-1.1, 1.1]:
