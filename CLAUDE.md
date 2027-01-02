@@ -52,7 +52,7 @@ Works:
 - Iron (`iron.gd`): beams, logs and platforms of iron bend under too much load or too hard a blow and stay bent, harder where they were bent, and tear only after much to and fro. Plates bulge and tear open with curled edges, gears and wheels warp and fall off whole, axles end up bent. Groans and shrieks made by `tools/make_iron_sounds.py`. This is in the dll too. `tests/iron.gd` checks it
 - Blades to build (`blades.gd`): long blade, axe head, round saw (tools Blade, Axe head, Saw). They cut men, trolls, goblins, skeletons, corpses, wood and ropes. A saw cuts when its rim goes faster than 2 m/s (`RIM`), a 20 cm oak log in about 2 s, with a growing cut and clean ends. A long blade goes in point first like a spear (`ahead()` and `stab()` look one step ahead, or the solver pushes the thin blade out sideways), and every blade strikes with all that is nailed to it (`_ram()`). `iron.gd -- ram` checks it. "Saw bench" and "Whirling blades" are ready examples, both fast enough by hand
 - Weight behind a blow (`heft.gd`): one rule for everything that strikes or is struck, people, weapons, trolls, stones, machines. All that is fastened behind the spot counts, as far as its nails can pass the push on in .01 s (`SEC`). Do not give anything its own weight rule again: ask `Heft.at()`. `tests/heft.gd` checks it
-- Thick iron: strength, stiffness and weight follow the real thickness, dents stay on the side that was hit from 7 cm on, fully at 25 cm (`SOLID` in iron.gd). `iron.gd -- thick` checks it
+- Thick iron: strength, stiffness and weight follow the real thickness, dents stay on the side that was hit from 7 cm on, fully at 25 cm (`SOLID` in iron.gd). `iron.gd -- thick` checks it. Iron platforms weigh more than twice what they did, so old machines with them may need stronger legs
 - Repair hammer (K, `mend.gd`): compares the machine with the plan it was started from and mends one thing per blow, what was hit or the nearest broken one within 12 m. Bent iron takes 2 to 4 blows. A cart is set upright where it stands. Costs nothing yet. `tests/mend.gd` checks it
 - Shift+F cranks the other way (`back` of a body in solver.gd and the dll): the ratchet lets go only as fast as you turn
 - Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). `tests/scraps.gd` checks it
@@ -88,7 +88,8 @@ Known problems:
 - The ready-made machines are too weak to get a log right through a troll. By hand it takes strength 20 and a sharpened log of 20 cm, 2 m long
 - What flies at a hole still hits the body there. A log through the head or a limb takes it off, it leaves no hole
 - Without `hermitage.dll` the slow physics gives a script error (`depth_of()` in solver.gd). The owner knows and does not want it fixed for now
-- In the full `test_play.gd` a broken arm once swung a little too long (1.10, limit 1.0), alone it passes
+- In the full `test_play.gd` a broken arm often swings a little too long (1.10, limit 1.0), alone it passes
+- Some fight tests fail now and then by chance. `scraps.gd` (limbs, stone): about as often as before the weight rule. `iron.gd -- ram`, the blade against the knight: 2 of 5 runs, not yet compared with the version before that rule (`7afc302`)
 - Goblins live nowhere in the valley yet. Their skirt is stiff, their face does not move, they cannot climb, throw or carry things off. They sometimes stab each other in the crush
 - The skeleton's bite often does nothing through leather, so the bite parts of `tests/bones.gd` fail about every second run
 - Walking and winding up are still animated, only what strikes and what is struck is physical. The troll's grab and a man's own recoil are not worked out by weight yet
@@ -117,6 +118,7 @@ Next:
 ## Programs on this computer
 - Godot: `D:/Program Files (x86)/Godot/Godot_v4.2.2-stable_win64_console.exe`. From `godot/`: `"$G" --headless --path . --script res://tests/wood.gd -- club foot`
 - Blender (for the `tools/cut_*.py` scripts): `C:/Program Files/Blender Foundation/Blender 3.5/blender.exe -b --factory-startup -Y -P <script> -- <fbx> <out.json>`, then `tools/build_model.gd` writes the `.res`
+- The physics dll: after a change in `godot/native/solver.cpp` run `godot/native/build.bat` (needs Visual Studio), make the same change in `solver.gd`, and restart Godot
 - Give every Godot call a `timeout` of about 50 s, and run the parts of a slow test side by side (at most 6 at once). Measure speed (`tests/bench.gd`) alone
 - Harmless lines: `Parameter "m" is null ... mesh_get_surface_count`, `leaked`, `resources still in use`, and the crash when a test quits
 
@@ -155,6 +157,7 @@ Godot:
 - Do not replace a `.wav` that has an `.import` file: the old sound keeps playing. Use a new name
 - A new look needs a picture before it is called done: run a script with a window, save the viewport, look at it. `shot()` in `tests/shots.gd` shows how
 - In the JSON of a test's machine write `0.8`, not `.8`: otherwise it is not read and the old machine stays, without a word
+- A test that fails by chance can still hide a real mistake: run that part about nine times in the old and in the new version and compare. That is how the wrong weight on loose heads was found
 - Measure a fight before changing its numbers: blocks against the troll never counted, and no one had noticed
 
 Browser version:
