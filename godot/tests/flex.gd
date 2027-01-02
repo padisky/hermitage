@@ -1,6 +1,6 @@
 extends SceneTree
 ## Wood bends before it breaks, springs back, and shoots.
-## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [ballista] [catapult]
+## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [fire] [ballista] [catapult]
 ## Pictures, with a window: -- pics <folder> [names]
 
 const S := preload("res://scripts/solver.gd")
@@ -72,7 +72,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "ballista", "catapult"]:
+	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "fire", "ballista", "catapult"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -211,7 +211,7 @@ func _drop(flex: int) -> void:
 	if not flex:
 		return
 	for x in M.solids(live()):
-		x.v.z -= 3.0
+		x.v.z -= 6.0
 	ticks(260)
 	var l := live()
 	if not l:
@@ -296,6 +296,25 @@ func _shooter(n: String, least: float, far: float) -> void:
 	ok("and can be drawn again", absf(M.load_of(bow) - held) < .12, "load %.2f" % M.load_of(bow))
 
 
+## a bent beam can burn along its whole length, and breaks when the fire has eaten enough
+func _fire() -> void:
+	start(TWO + "," + beam(12, "Pine", 0), NAIL)
+	var n: int = g.fire.things[9].spots.size()
+	start(TWO + "," + beam(12, "Pine", 150), NAIL)
+	ticks(90)
+	var t = g.fire.things[9]
+	ok("all of a bent beam can burn", t.spots.size() == n and n > 8, "%d places, stiff %d" % [t.spots.size(), n])
+	for s in t.spots:
+		if absf(s.l.x) < 1.3:
+			s.left = .6
+			g.fire.light(s, 1.0)
+	var i := 0
+	while live() and i < 3000:
+		ticks(1)
+		i += 1
+	ok("it breaks when the fire has eaten enough", live() == null and i > 120, "after %d s" % (i / 60))
+
+
 func _ballista() -> void:
 	_shooter("Ballista", 14.0, 7.0)
 
@@ -331,7 +350,7 @@ func see(from: Vector3, to: Vector3) -> void:
 
 func _pics(to: String, names: Array) -> void:
 	dir = to
-	for n in names if names.size() else ["beam", "plank", "snap", "post", "ballista", "catapult", "floor"]:
+	for n in names if names.size() else ["beam", "plank", "snap", "worn", "post", "ballista", "catapult", "floor"]:
 		match n:
 			"beam":
 				start(TWO + "," + beam(16), NAIL)
@@ -356,6 +375,19 @@ func _pics(to: String, names: Array) -> void:
 				await shot("snap_0")
 				ticks(14)
 				await shot("snap_1")
+				ticks(150)
+			"worn":
+				start(TWO + "," + beam(18, "Pine", 250), NAIL)
+				ticks(60)
+				for x in [-1.1, -.9, 1.3]:
+					g._hurt_part(live(), 110.0, Vector3(x, live().body.p.y + .1, .02), Vector3.DOWN, {k = "axe"})
+				press(live(), 9000.0, 100)
+				see(Vector3(.3, 2.6, 2.9), Vector3(0, 1.75, 0))
+				await shot("worn_0")
+				for s in g.fire.things[9].spots:
+					if s.i in [5, 6]:
+						s.left = .55
+						g.fire.light(s, 1.0)
 				ticks(150)
 			"post":
 				start('{"id":9,"k":"beam","mat":"Oak","t":14,"flex":200,"a":[0,0,0],"b":[0,4.4,0],"dug":true,"dig":true}')

@@ -667,8 +667,14 @@ static func _boned(r: Array, tf: Transform3D, ax: int, xs: PackedFloat32Array, f
 	a[Mesh.ARRAY_NORMAL] = ns
 	a[Mesh.ARRAY_BONES] = bones
 	a[Mesh.ARRAY_WEIGHTS] = ws
+	var flat := PackedFloat32Array() # burnt wood asks where a spot is while the wood is straight
+	flat.resize(vs.size() * 3)
+	for i in vs.size():
+		for j in 3:
+			flat[i * 3 + j] = vs[i][j]
+	a[Mesh.ARRAY_CUSTOM0] = flat
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	return mesh
 
 

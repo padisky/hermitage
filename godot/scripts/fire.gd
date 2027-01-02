@@ -152,24 +152,34 @@ static func spots_of(l: M.Live) -> Array:
 		for i in range(0, b.bo.size(), 2):
 			out.append([b.bo[i] + Vector3(0, b.bh[i].y, 0), .07])
 		return out
+	# what bends is a row of bodies, and all of it can burn
+	var mid := Vector3.ZERO
+	var long := 0.0
+	if not l.segs.is_empty():
+		var lo: float = l.segs[0].off[b.bx] - l.segs[0].bl * .5
+		var hi: float = l.segs[-1].off[b.bx] + l.segs[-1].bl * .5
+		mid[b.bx] = (lo + hi) * .5
+		long = (hi - lo) * .5
 	if b.bo.size() > 0:
 		var h := b.bh[0]
+		if long > 0.0:
+			h[b.bx] = long
 		var thin: int = h.min_axis_index()
 		var ax := [0, 1, 2].filter(func(x): return x != thin)
 		var n := ax.map(func(x): return clampi(roundi(h[x] * 2.0 / (.62 if h[x] > h[thin] * 2.5 and p.k in ["beam", "shard"] else .85)), 1, 7))
 		for i in n[0]:
 			for j in n[1]:
-				var c := Vector3.ZERO
+				var c := mid
 				c[ax[0]] = ((i + .5) / n[0] * 2.0 - 1.0) * h[ax[0]]
 				c[ax[1]] = ((j + .5) / n[1] * 2.0 - 1.0) * h[ax[1]]
 				out.append([c, clampf(h[thin], .02, .16)])
 		return out
 	if b.ca.size() > 0:
 		var along := Vector3.BACK if p.k == "axle" else Vector3.RIGHT
-		var half := b.ca[0].length() + b.cr[0]
+		var half := long if long > 0.0 else b.ca[0].length() + b.cr[0]
 		var n := clampi(roundi(half * 2.0 / .6), 1, 12)
 		for i in n:
-			out.append([along * ((i + .5) / n * 2.0 - 1.0) * half, b.cr[0]])
+			out.append([mid + along * ((i + .5) / n * 2.0 - 1.0) * half, b.cr[0]])
 	return out
 
 

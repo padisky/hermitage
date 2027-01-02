@@ -160,17 +160,17 @@ func _process(dt: float) -> void:
 		if far > 8100.0:
 			continue
 		var b: float = s.burn
-		var spread: float = .2 if s.t.b.bl < .8 else .34
+		var spread: float = .2 if s.t.b.bl < .8 and not s.t.b.sub else .34
 		if randf() < dt * (3.0 + 4.5 * b) * few:
 			var o := Vector3(randf() - .5, randf() * .3, randf() - .5) * spread * 1.6
 			if s.t.b.ca.size() > 0 and s.t.l.p.k != "gear": # along the beam, not beside it
-				o = s.t.b.q * (Vector3.BACK if s.t.l.p.k == "axle" else Vector3.RIGHT) * (randf() - .5) * .6 + Vector3(randf() - .5, .3, randf() - .5) * s.r * 2.0
+				o = s.body().q * (Vector3.BACK if s.t.l.p.k == "axle" else Vector3.RIGHT) * (randf() - .5) * .6 + Vector3(randf() - .5, .3, randf() - .5) * s.r * 2.0
 			elif s.t.b.bo.size() > 0: # out of its faces, or it would burn unseen inside the wood
 				var h: Vector3 = s.t.b.bh[0]
 				var ax := 2 if s.t.l.p.k == "wall" else 1 if s.t.l.p.k == "platform" else h.min_axis_index()
 				o = Vector3(randf() - .5, randf() - .5, randf() - .5) * .8
 				o[ax] = (h[ax] + .05) * (1.0 if randf() < .5 else -1.0)
-				o = s.t.b.q * o
+				o = s.body().q * o
 			flame(at + o, (.1 + .24 * b) * randf_range(.7, 1.25), randf_range(.4, .85), s.t.b.v)
 		if randf() < dt * .8 * b * few:
 			ember(at)
@@ -278,6 +278,7 @@ func skin(t) -> void:
 			to = x.transform * to
 			x = x.get_parent()
 		mt.set_shader_parameter("to", Projection(to))
+		mt.set_shader_parameter("bends", m.mesh is ArrayMesh and m.mesh.get_surface_count() > 0 and m.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_CUSTOM0 != 0)
 		m.material_overlay = mt
 		t.skins.append(mt)
 		_skins.append([t, mt])
@@ -433,6 +434,7 @@ render_mode depth_draw_never, specular_disabled;
 uniform sampler2D n : filter_linear_mipmap, repeat_enable;
 uniform float now = 0.0;
 uniform mat4 to = mat4(1.0);
+uniform bool bends = false; // where it was while the wood was straight
 uniform vec3 s[49];
 uniform float cc[49];
 uniform float b[49];
@@ -440,7 +442,7 @@ uniform int many = 0;
 varying vec3 l;
 varying vec3 m;
 void vertex() {
-	l = (to * vec4(VERTEX, 1.0)).xyz;
+	l = (to * vec4(bends ? CUSTOM0.xyz : VERTEX, 1.0)).xyz;
 	m = abs((to * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
