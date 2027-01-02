@@ -1,6 +1,6 @@
 extends SceneTree
 ## Beams, logs, stones, platforms and walls that are fixed to gears, wheels and axles, and turn with them.
-## godot --headless --path . --script res://tests/spokes.gd -- [arm] [axle] [mill] [kinds] [tools] [rod] [move] [jam] [tear]
+## godot --headless --path . --script res://tests/spokes.gd -- [arm] [axle] [mill] [kinds] [tools] [rod] [move] [jam] [tear] [hit]
 ## -- make  writes the ready-made "Whirling beams" again
 
 const S := preload("res://scripts/solver.gd")
@@ -34,7 +34,7 @@ func _run() -> void:
 	g.set_physics_process(false)
 	m = g.mach
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["arm", "axle", "mill", "kinds", "tools", "rod", "move", "jam", "tear"]:
+	for w in what if what.size() else ["arm", "axle", "mill", "kinds", "tools", "rod", "move", "jam", "tear", "hit"]:
 		seed(3)
 		if g.mode == "play":
 			g.stop()
@@ -330,3 +330,22 @@ func _tear() -> void:
 	s.v = Vector3(0, -9, 0)
 	ticks(90)
 	ok("a great stone tears or breaks the arm, the gear stays", (not m.live.has(int(a.id)) or m.live_links.any(func(o): return o.j and o.j.dead)) and M.solids(m.live[int(p.id)]).has(body(c).par) and b.p.is_finite())
+
+
+## arms hit whoever stands in their way: a bruise at the speed of a hand, far worse when they are fast
+func _hit() -> void:
+	var all := _whirl()
+	for fast in [1.0, 6.0]:
+		play()
+		var w := 0.0
+		for i in 340:
+			var b := body(all[1]) # somebody else is at the crank
+			if b.w.dot(b.q * Vector3.BACK) < S.CRANKSPEED * fast:
+				b.w += b.q * Vector3.BACK * (450.0 * S.HANDLE * fast * b.ii.z * DT)
+			ticks(1)
+			if i == 250 or i > 250 and i % 15 == 0 and g.me.pain == 0.0:
+				w = body(all[0]).w.length()
+				g.me.place(Vector3(1.4, 0, -1.1), 0.0)
+		var hurt: bool = g.me.pain > 0.0 or g.me.dead
+		ok("arms at %.1f rad/s %s" % [w, "throw you down" if fast > 1.0 else "bruise you"], hurt and g.me.dead == (fast > 1.0) or g.me.rag and fast > 1.0, "pain %.0f, fell %s, dead %s, %s" % [g.me.pain, g.me.rag, g.me.dead, g.hud.last()])
+		g.stop()

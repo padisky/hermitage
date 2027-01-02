@@ -60,7 +60,7 @@ Known problems:
 - In the grimy look close branches are big flat triangles, and under dense trees it is darker than the 35% the owner asked for
 - Trees, grass and wooden weapons do not burn
 - The trunk of a corpse gets torn up but cannot be cut in two or destroyed. A part that lies under the body cannot be hit. Only you and the troll hit the dead, men and goblins do not
-- A turning arm also hits whoever stands at the crank. A platform cannot be drawn with its middle on a gear, only moved there
+- Turned by hand, arms only bruise. At six times that speed they kill, and the hit can tear the arm off its axle. A platform cannot be drawn with its middle on a gear, only moved there
 - Axles do not bend or snap under a load, they only break from blows, fire or torn joints. A rope does not wind onto a bare axle
 - The troll's skirt is stiff: its thighs can poke through on big steps. Its right shoulder shows a seam up close
 - All men have the same height and build, the fat head too. Hair and beards are simple shells made by code

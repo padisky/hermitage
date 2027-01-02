@@ -59,7 +59,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire groan ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
-- `--headless --path godot --script res://tests/spokes.gd`: parts that turn with gears, wheels and axles. Names: arm axle mill kinds tools rod move jam tear. `-- make` writes "Whirling beams" again
+- `--headless --path godot --script res://tests/spokes.gd`: parts that turn with gears, wheels and axles. Names: arm axle mill kinds tools rod move jam tear hit. `-- make` writes "Whirling beams" again
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll

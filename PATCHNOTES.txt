@@ -519,6 +519,8 @@ NEW
   you drag, it tells you that it will turn along
 - The Nail tool fixes a part to a gear, wheel or axle it touches. The Hinge tool lets
   an axle turn freely in it again
+- Turning arms hit whoever stands in their way. Turned by hand they leave bruises, at
+  high speed they kill, and may tear off themselves
 - A hinge near the rim of a gear makes a rod that is pushed and pulled as the gear
   turns
 - A lock holds a gear still until its lever opens it
