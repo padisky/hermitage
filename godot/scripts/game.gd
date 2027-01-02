@@ -1654,7 +1654,7 @@ func _impacts() -> void:
 			var x: S.Body = h.b if k == 0 else h.a
 			var y: S.Body = h.a if k == 0 else h.b
 			if x.part and x.part.loose and not x.held and not y.part:
-				Scraps.knocked(x.part, y, h.pt, h.n * (1.0 if k == 0 else -1.0), h.v, h.e, h.kg[1 - k])
+				Scraps.knocked(x.part, y, h.pt, h.n * (1.0 if k == 0 else -1.0), h.v, h.e, h.kg[k])
 				continue
 			if x.part or x.pt.is_empty() or x.gone or x.held or x.shy > sim.time or y.shy > sim.time or (x.grp >= 0 and x.grp == y.grp):
 				continue

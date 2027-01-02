@@ -600,3 +600,28 @@ FIXED
 - Such a blade used to slide off sideways and do nothing
 - After you left the game with Esc while cranking, the crank did nothing the
   next time until you pressed F twice
+
+==============================================================================
+#42 - 2 January 2027 - Real weight, thick iron and a repair hammer
+==============================================================================
+NEW
+- Repair hammer: K takes it in hand and puts it away again. Every blow on a
+  machine mends what it hits, or the nearest broken thing. Broken parts come
+  back, cut ropes are tied again, torn nails hold again. It costs nothing for now
+- Bent iron gets straighter with every blow of the repair hammer
+- A wrecked cart is set back on its wheels where it lies
+- Shift + F turns a crank the other way: a winch lets its load down slowly, a
+  cart brakes and drives back
+CHANGED
+- One rule for the weight behind every blow, for people, trolls, tools, stones
+  and machines: all that is fastened behind the spot counts. A beam with a heavy
+  stone nailed to it hits far harder than the beam alone, and a wall that is
+  well fastened takes more than a loose board
+- Being hit by something heavy while you stand against the ground or under it is
+  worse than being hit in the open
+- Thick iron is as strong, stiff and heavy as it should be. A plate of 20 cm
+  hardly moves under a stone that bends one of 6 cm by a metre
+- Iron platforms weigh as much as iron does, more than twice as much as before
+FIXED
+- Very thick blocks of iron sagged like cloth under a load
+- A blow on one side of a thick iron wall no longer bulges out on the other side

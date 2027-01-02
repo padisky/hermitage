@@ -21,6 +21,8 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/flex.gd | bending wood: which parts bend, how far, how they turn stiff again, how they snap |
 | scripts/iron.gd | iron that gives way and stays bent: where it starts (`SOFT`), when it tears (`TEAR`), blows that bend it (`shove()`), plates with bulges and curled holes, warped gears |
 | scripts/blades.gd | the long blade, the axe head and the saw you can build: which side is sharp (`tool()`), what they do to people, wood and ropes, how they look. `ahead()` finds points and edges one step before they touch somebody, `_ram()` what pushes behind them |
+| scripts/heft.gd | the weight behind a spot that strikes or is struck: `Heft.at()`. What is nailed together is one lump, hinges and gears pass on a part |
+| scripts/mend.gd | the repair hammer: `wrong()` compares the machine with a whole twin of it built from the plan, `blow()` mends one thing, `_bring()` takes a part over from the twin |
 | scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
@@ -65,7 +67,9 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire groan rope ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
-- `--headless --path godot --script res://tests/iron.gd`: iron that bends, and blades. Names: load stone post tear blow hold sheet gear tools blade axe saw flesh rope wall bench whirl foes ram. `-- make` writes "Saw bench" and "Whirling blades" again. Pictures, with a window: `-- pics <folder> beam post plate gear blades saw ready`
+- `--headless --path godot --script res://tests/iron.gd`: iron that bends, and blades. Names: load stone post tear blow hold sheet gear tools blade axe saw flesh rope wall bench whirl foes ram thick. `-- make` writes "Saw bench" and "Whirling blades" again. Pictures, with a window: `-- pics <folder> beam post plate gear blades saw ready`
+- `--headless --path godot --script res://tests/heft.gd`: the weight behind a blow. Names: true man slow wall spin
+- `--headless --path godot --script res://tests/mend.gd`: the repair hammer. Names: bent frame swing cart gears wall hand camp. Pictures, with a window: `-- pics <folder>`
 - `--headless --path godot --script res://tests/spokes.gd`: parts that turn with gears, wheels and axles. Names: arm axle mill kinds tools rod move jam tear hit. `-- make` writes "Whirling beams" again
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again

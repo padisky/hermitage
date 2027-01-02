@@ -51,6 +51,10 @@ Works:
 - Ropes creak from a quarter of their load on, higher and louder the tighter, pop strand by strand from two thirds on (`FRAY`), then snap with a whip; slack ones only tear. All made in code by `tools/make_rope_sounds.py`, played by `_creaking()` and `rope_goes()` in game.gd. Chains and springs keep their old sounds. `flex.gd -- rope` checks it
 - Iron (`iron.gd`): beams, logs and platforms of iron bend under too much load or too hard a blow and stay bent, harder where they were bent, and tear only after much to and fro. Plates bulge and tear open with curled edges, gears and wheels warp and fall off whole, axles end up bent. Groans and shrieks made by `tools/make_iron_sounds.py`. This is in the dll too. `tests/iron.gd` checks it
 - Blades to build (`blades.gd`): long blade, axe head, round saw (tools Blade, Axe head, Saw). They cut men, trolls, goblins, skeletons, corpses, wood and ropes. A saw cuts when its rim goes faster than 2 m/s (`RIM`), a 20 cm oak log in about 2 s, with a growing cut and clean ends. A long blade goes in point first like a spear (`ahead()` and `stab()` look one step ahead, or the solver pushes the thin blade out sideways), and every blade strikes with all that is nailed to it (`_ram()`). `iron.gd -- ram` checks it. "Saw bench" and "Whirling blades" are ready examples, both fast enough by hand
+- Weight behind a blow (`heft.gd`): one rule for everything that strikes or is struck, people, weapons, trolls, stones, machines. All that is fastened behind the spot counts, as far as its nails can pass the push on in .01 s (`SEC`). Do not give anything its own weight rule again: ask `Heft.at()`. `tests/heft.gd` checks it
+- Thick iron: strength, stiffness and weight follow the real thickness, dents stay on the side that was hit from 7 cm on, fully at 25 cm (`SOLID` in iron.gd). `iron.gd -- thick` checks it
+- Repair hammer (K, `mend.gd`): compares the machine with the plan it was started from and mends one thing per blow, what was hit or the nearest broken one within 12 m. Bent iron takes 2 to 4 blows. A cart is set upright where it stands. Costs nothing yet. `tests/mend.gd` checks it
+- Shift+F cranks the other way (`back` of a body in solver.gd and the dll): the ratchet lets go only as fast as you turn
 - Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). `tests/scraps.gd` checks it
 - Heads break where they are hit (`skull.gd`): a hole with its own shape every time, its size follows the blow, brain in the crown, meat and teeth in the face (`bowl()` in models.gd). Three times the bursting force in one blow (`BLAST`), or a third break, and the whole head is gone. A broken head stays on the neck
 - Right through (`pierce.gd`): a spear or sword that gets through leaves a torn wound on the other side. Speed decides: it stays inside, stands out of the back, or flies on. From 9 cm thick (logs, broken beams) it is a hole you can look through, in skin, clothes and armour, on men and the troll. A log that only just gets through stays in it. One thicker than a man bursts him. `tests/pierce.gd` checks it
@@ -59,6 +63,8 @@ Works:
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
 
 Known problems:
+- Repair hammer: a broken part is back at once, whole, nobody carries it there, and its pieces vanish. It only knows what was in the plan at the start: loose stones and things you moved there later do not count. Charred wood that did not break stays charred
+- The weight rule knows what is fastened, not how hard arms push: a man's own strength in a blow is still a number per weapon
 - A thin beam (14 cm) can snap when you run into it
 - In the grimy look close branches are big flat triangles, and under dense trees it is darker than the 35% the owner asked for
 - Trees, grass and wooden weapons do not burn
@@ -90,6 +96,7 @@ Known problems:
 
 Next:
 - Nothing is half done. Ask the owner what comes next, or take up one of these when they bring it up
+- The owner tries the repair hammer, thick iron and heavy things that hit, and says what feels wrong. Later the hammer should cost materials and time
 - The owner tries bending iron, the blades and the saw, and says what feels wrong: does iron bend too easily (`SOFT` in iron.gd), does the saw cut too fast (`FEED` in blades.gd), how do the new sounds sound
 - The owner looks at the four bodies and fights them: how often each comes, how strong, slow and tough they are (`KINDS` in builds.gd)
 - The owner tries the blade on the swinging log again: how deep it goes, whether it stays in
