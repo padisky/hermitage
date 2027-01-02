@@ -38,6 +38,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | tools/make_bone_sounds.py | the placeholder sounds of the skeleton |
 | tools/cut_goblin.py | cuts the goblin in GoblinTexture.fbx into body parts and rags (needs Blender), then build_model.gd writes models/goblin.res |
 | tools/make_goblin_sounds.py | the placeholder voices of the goblins, and the sounds of their sawing |
+| tools/make_rope_sounds.py | ropes that creak, strands that pop, the snap, a slack rope that is cut |
 | tools/make_fire_sounds.py | wood that catches, bursting knots, burning flesh, earth, the roar of a big fire |
 
 Tests (use the `_console` program):
