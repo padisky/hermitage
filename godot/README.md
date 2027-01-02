@@ -18,6 +18,8 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/pierce.gd | what goes right through somebody: where it comes out, how far it goes on (`DRAG`), the torn wound behind, holes you can look through (`WIDE` and thicker) |
 | scripts/scraps.gd | blows on the dead and on torn off parts: cut off, chopped in two, burst, crushed by stones. The living are not touched by it |
 | scripts/flex.gd | bending wood: which parts bend, how far, how they turn stiff again, how they snap |
+| scripts/iron.gd | iron that gives way and stays bent: where it starts (`SOFT`), when it tears (`TEAR`), blows that bend it (`shove()`), plates with bulges and curled holes, warped gears |
+| scripts/blades.gd | the long blade, the axe head and the saw you can build: which side is sharp (`tool()`), what they do to people, wood and ropes, how they look |
 | scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
@@ -39,6 +41,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | tools/cut_goblin.py | cuts the goblin in GoblinTexture.fbx into body parts and rags (needs Blender), then build_model.gd writes models/goblin.res |
 | tools/make_goblin_sounds.py | the placeholder voices of the goblins, and the sounds of their sawing |
 | tools/make_rope_sounds.py | ropes that creak, strands that pop, the snap, a slack rope that is cut |
+| tools/make_iron_sounds.py | iron that bends and tears, a saw in wood, flesh and iron. Uses the first half of make_rope_sounds.py |
 | tools/make_fire_sounds.py | wood that catches, bursting knots, burning flesh, earth, the roar of a big fire |
 
 Tests (use the `_console` program):
@@ -60,6 +63,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire groan rope ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
+- `--headless --path godot --script res://tests/iron.gd`: iron that bends, and blades. Names: load stone post tear blow hold sheet gear tools blade axe saw flesh rope wall bench whirl foes. `-- make` writes "Saw bench" and "Whirling blades" again. Pictures, with a window: `-- pics <folder> beam post plate gear blades saw ready`
 - `--headless --path godot --script res://tests/spokes.gd`: parts that turn with gears, wheels and axles. Names: arm axle mill kinds tools rod move jam tear hit. `-- make` writes "Whirling beams" again
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
@@ -80,6 +84,8 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - Bending wood: a part that bends is a row of 3, 5 or 7 stiff bodies (`segs` in `Live`), joined by `grain` joints. `l.body` is only one of them: use `M.near()`, `spot()`, `hit()`, `solids()`, `span()` and `held_at()`, never `l.body`, for a place on a part. `off` is where a piece sits in the whole part, `sub` marks it as a piece.
 - Bending wood, the joints: all springs of a part come first, all dampers after them, or it sags half as much again. Each piece needs a minimum of spin weight along its length (`weigh()` in flex.gd), or chains on it buzz. `GIVE` in rules.gd times `flex` of the wood times the part's own `flex` (percent) says how far it bends before it snaps; the strength does not change.
 - Wood bends only while you play (`mach.limber`). In build mode and for the load colours it is stiff. At most `MOST` parts bend at once, those that would bend most come first. The picture bends with a small skeleton (`supple()` and `sway()` in models.gd).
+- Iron: a part that bends has `segs` like wood, but its joints give way inside the solver (`yield_`, `hard`, `worn` in solver.gd and solver.cpp; change both, then build the dll). It is stiff again once it lies still, `bent` keeps its shape. The solver never snaps it by load, only `l.tears` does.
+- A blade is a beam with `blade` ("long" or "axe") and `roll`, a saw a gear with `saw`. What a saw has cut so far stands in `kerfs`. Whoever it cuts must be changed through `f.soon`, never from inside a solver step.
 - An inline function (`func(x): ...`) cannot call a static function of its own script in Godot 4.2. Write `self.` before it.
 - A test that swings a weapon has to put the camera in its place too: blows go where the camera looks.
 - Fire: each piece of wood is a row of spots (`Spot` in fire.gd) with heat, flame and wood left. `CHAR` is how fast wood burns away: everything about 100 times faster than real. Burnt wood lowers `bsig` and the strength of its joints, the physics does the rest. Trees, grass and wooden weapons do not burn.

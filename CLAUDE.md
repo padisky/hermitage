@@ -49,6 +49,8 @@ Works:
 - Breaking wood: `timber.gd` draws it, torn along the grain, with notches from blades, dents and cracks. Walls and platforms break plank by plank where they are hit (`grid()`, `_harm_cells()`, `_hole()` in machine.gd; `CELL` says how tough one plank is). What is left weighs less, lets go of ropes and nails that sat on the broken planks, burns on, and falls when it is cut off below. Stone walls lose stones the same way. Splinters fly and lie about for 80 s (`slivers()` in fx.gd). `tests/wood.gd` checks it
 - Bending wood (`flex.gd`): beams, logs and platforms bend under weight and blows before they snap, pine most, ironwood least. Slider "Flexibility" in the build panel (0 = stiff as before, 100 = normal, up to 400); for a selected part it says how many cm it gives. Strength is unchanged. Wood above half its load groans with the owner's recordings (WoodTension, `_groan()` in game.gd), louder until it snaps, deeper the thicker and longer it is (`tone()` in flex.gd). "Ballista" (11 kg bolt, 17 m/s) and "Catapult" (14 kg stone, 10 m far) are ready examples driven by nothing but bent wood: F at the winch, E at the lever. The physics dll needed no change. `tests/flex.gd` checks it
 - Ropes creak from a quarter of their load on, higher and louder the tighter, pop strand by strand from two thirds on (`FRAY`), then snap with a whip; slack ones only tear. All made in code by `tools/make_rope_sounds.py`, played by `_creaking()` and `rope_goes()` in game.gd. Chains and springs keep their old sounds. `flex.gd -- rope` checks it
+- Iron (`iron.gd`): beams, logs and platforms of iron bend under too much load or too hard a blow and stay bent, harder where they were bent, and tear only after much to and fro. Plates bulge and tear open with curled edges, gears and wheels warp and fall off whole, axles end up bent. Groans and shrieks made by `tools/make_iron_sounds.py`. This is in the dll too. `tests/iron.gd` checks it
+- Blades to build (`blades.gd`): long blade, axe head, round saw (tools Blade, Axe head, Saw). They cut men, trolls, goblins, skeletons, corpses, wood and ropes. A saw cuts when its rim goes faster than 2 m/s (`RIM`), a 20 cm oak log in about 2 s, with a growing cut and clean ends. "Saw bench" and "Whirling blades" are ready examples, both fast enough by hand
 - Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). `tests/scraps.gd` checks it
 - Heads break where they are hit (`skull.gd`): a hole with its own shape every time, its size follows the blow, brain in the crown, meat and teeth in the face (`bowl()` in models.gd). Three times the bursting force in one blow (`BLAST`), or a third break, and the whole head is gone. A broken head stays on the neck
 - Right through (`pierce.gd`): a spear or sword that gets through leaves a torn wound on the other side. Speed decides: it stays inside, stands out of the back, or flies on. From 9 cm thick (logs, broken beams) it is a hole you can look through, in skin, clothes and armour, on men and the troll. A log that only just gets through stays in it. One thicker than a man bursts him. `tests/pierce.gd` checks it
@@ -62,16 +64,19 @@ Known problems:
 - Trees, grass and wooden weapons do not burn
 - The trunk of a corpse gets torn up but cannot be cut in two or destroyed. A part that lies under the body cannot be hit. Only you and the troll hit the dead, men and goblins do not
 - Turned by hand, arms only bruise. At six times that speed they kill, and the hit can tear the arm off its axle. A platform cannot be drawn with its middle on a gear, only moved there
-- Axles do not bend or snap under a load, they only break from blows, fire or torn joints. A rope does not wind onto a bare axle
+- Axles do not bend or snap under a load, they only give way to blows, fire or torn joints. A rope does not wind onto a bare axle
 - The troll's skirt is stiff: its thighs can poke through on big steps. Its right shoulder shows a seam up close
 - All men have the same height and build, the fat head too. Hair and beards are simple shells made by code
 - Heavy wheels top out near 80 rad/s, however fast you crank (rounding in the solver slows them)
 - Many swings at the neck still hit the skull and kill there. A swing seldom takes a head off below strength 2
 - The troll against automatic players, 40 s: one who ducks sweeps and steps out of slams survives 4 of 5, but does not beat it; one who just stands and hits dies 5 of 5, often from one blow to the head. The owner has not yet said whether that is right
 - The skeleton wears no armour, its jaw and rags are stiff pieces, and it lives nowhere in the valley yet: you have to call it. Broken bones always come off at the joint, or shatter
-- Walls, stairs, gears, wheels, axles, stone and iron do not bend, nor do loose things, things that only hang on ropes, or a platform with a hole. At most 60 parts bend at once. Burning wood gets weaker but does not sag more before it breaks
+- Walls, stairs, stone, and gears, wheels and axles of wood do not bend, nor do loose things, things that only hang on ropes, or a platform with a hole. At most 60 parts bend at once. Burning wood gets weaker but does not sag more before it breaks
 - Somebody stronger than strength 1 can wind the ready-made ballista and catapult so far that they snap
 - Stairs, gears, wheels and winches still break as a whole and show no notches. Torn ends are only for the eye, pieces collide as plain boxes. A hole must be three planks wide for a man
+- Iron walls get dents and holes but do not lean, iron stairs are as before, iron shorter than 70 cm only gets dents
+- A saw cuts beams and logs only across, not along the grain. Walls and platforms lose whole planks to it. Saws and blades never get blunt, and do nothing to trees
+- In "Whirling blades" a man in armour can stop the blades, the crank is too weak to push him through
 - A sweep with the axe lands where the blade first touches the wall, about half a metre beside the crosshair. A chop from above lands in the middle
 - Guards do not use holes you make, only the gate and the old gap
 - The ready-made machines are too weak to get a log right through a troll. By hand it takes strength 20 and a sharpened log of 20 cm, 2 m long
@@ -85,6 +90,8 @@ Known problems:
 
 Next:
 - Nothing is half done. Ask the owner what comes next, or take up one of these when they bring it up
+- The owner tries bending iron, the blades and the saw, and says what feels wrong: does iron bend too easily (`SOFT` in iron.gd), does the saw cut too fast (`FEED` in blades.gd), how do the new sounds sound
+- The owner put three new bodies into the folder on 2 January 2027 (Fat, Muscular, Skinny, each Model and Texture). Not used and not in git yet, nothing was said about them
 - The owner tries beams on gears and axles, and listens to the groaning wood: too loud, too soon, too often? (`_groan()` in game.gd)
 - The owner listens to the new ropes (creak, popping strands, snap) and says what feels wrong
 - The owner has not said yet about bending wood: does it bend too much or too little (`GIVE` in rules.gd), is 100% a good normal, do old machines still feel right, are ballista and catapult strong enough

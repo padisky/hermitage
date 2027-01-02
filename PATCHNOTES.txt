@@ -553,3 +553,28 @@ CHANGED
 - A tight rope now breaks with a loud crack and both ends whip back
 - A slack rope only tears quietly when it is cut
 - Long ropes sound deeper than short ones
+
+==============================================================================
+#40 - 2 January 2027 - Iron bends, and blades you can build
+==============================================================================
+NEW
+- Three new things to build: a long blade, an axe head and a round saw blade
+- The blade cuts along both edges. Put it on a beam, an axle, a gear or a wheel.
+  R turns it by 90 degrees
+- The axe head goes on the side of a beam or a log, edge outward. It bites far
+  deeper than a bare beam
+- The saw goes on an axle like a gear. When it turns fast enough it cuts through
+  beams, logs, walls, ropes and whoever gets too close. Turned slowly it does
+  nothing, on iron it only throws sparks. Ctrl + wheel changes its size
+- Two new ready-made machines: Saw bench and Whirling blades. Hold F at the gear
+  with the crank to turn them
+- Iron groans while it bends and shrieks when it tears. Saws have their own
+  sounds in wood, flesh and iron
+CHANGED
+- Iron no longer breaks like wood. Too heavy a load or too hard a blow bends it,
+  and it stays bent
+- A bent place gets harder. Only bent far to and fro does iron tear in the end
+- Iron plates bulge where they are hit, then tear open with curled edges
+- Iron gears and wheels warp and then fall off in one piece. Iron axles that give
+  way are bent
+- The test while building says when iron will bend

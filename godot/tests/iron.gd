@@ -1,6 +1,6 @@
 extends SceneTree
 ## Iron gives way and stays bent, and the blades you can build cut.
-## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [bench] [whirl] [foes]
+## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [wall] [bench] [whirl] [foes]
 ## -- make  writes the ready-made "Saw bench" and "Whirling blades" again
 ## Pictures, with a window: -- pics <folder> [names]
 
@@ -73,7 +73,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "bench", "whirl", "foes"]:
+	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "wall", "bench", "whirl", "foes"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -103,6 +103,7 @@ func _load() -> void:
 		out.append([kg, held, crook() if live() else 9.0, live().segs.reduce(func(a, x): return maxf(a, x.v.length()), 0.0)])
 	ok("a thick beam carries 600 kg and is straight again", out[1][2] < .02, str(out))
 	ok("under more it bends, and stays bent", out[2][2] > .05 and out[3][2] > .05)
+	ok("it groans while it gives way", g.sfx._last.has("ironbend"))
 	# the editor says so before you run it
 	g.stop()
 	g.mach.from_text('{"parts":[{"id":1,"k":"wall","mat":"Stone","a":[-4,0,-0.6],"b":[-4,0,0.6],"h":2.0,"th":0.3,"dug":true},{"id":2,"k":"wall","mat":"Stone","a":[4,0,-0.6],"b":[4,0,0.6],"h":2.0,"th":0.3,"dug":true},{"id":9,"k":"beam","mat":"Iron","t":4,"a":[-4.1,2.02,0],"b":[4.1,2.02,0],"dug":false}],"links":[{"k":"nail","p":9,"q":1,"at":[-4,2,0],"col":"none"},{"k":"nail","p":9,"q":2,"at":[4,2,0],"col":"none"}]}')
@@ -380,6 +381,24 @@ func _rope() -> void:
 		ok("a turning %s cuts a rope" % kind, cut, "after %.2f s, %s" % [n * DT, g.hud.last()])
 
 
+## the saw stands in a wall of planks
+func _wall() -> void:
+	for mat in ["Pine", "Iron"]:
+		var x: Dictionary = saw_bench()[0]
+		g.mach.links.pop_back()
+		g.mach.parts.pop_back()
+		var w: Dictionary = g.mach.add_part({k = "wall", mat = mat, a = [.38, 0, -1.2], b = [.38, 0, 1.2], h = 2.4, th = .08}, false)
+		w.dug = true # or it is only pushed over
+		go()
+		drive(x, 25.0, 180)
+		var l: M.Live = null
+		for y in g.mach.live.values():
+			if y.p.k == "wall":
+				l = y
+		var holes: int = l.p.get("gone", []).size() if l else -1
+		ok("a saw in a wall of %s" % mat, holes != 0 if mat == "Pine" else holes == 0, "%d planks gone, still turns with %.1f rad/s, %s" % [holes, spin(x), g.hud.last()])
+
+
 func wheel(at: Vector3, on: int, more: Dictionary) -> Dictionary:
 	var p := {k = "gear", mat = "Oak", crank = false, smooth = false, a = M.arr(at), n = [0, 0, 1], on = on, odd = false}
 	p.merge(more, true)
@@ -546,6 +565,14 @@ func _pics(to: String, names: Array) -> void:
 				go()
 				ticks(5)
 				see(Vector3(-1.6, 2.3, -3.6), Vector3(-1.0, 1.7, -.8))
+			"ready":
+				for x in ["Saw bench", "Whirling blades"]:
+					g.stop()
+					g.mach.from_text(JSON.stringify(g.ed.ready_made[x]))
+					g.rebuild()
+					g.ed.pick("saw" if x == "Saw bench" else "axehead")
+					see(Vector3(3.2, 2.9, 4.2), Vector3(0, 1.2, -.6))
+					await shot(x.to_lower().replace(" ", "_"))
 			"saw":
 				var all := saw_bench(20, "Oak", "log")
 				go()
