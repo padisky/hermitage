@@ -313,6 +313,10 @@ class Rope:
 	var dead := false
 	var dam := 0.0
 	var link = null
+	var felt := 0.0 ## for its creaking, see _creaking() in game.gd
+	var used_to := 0.0
+	var tense := 0.0
+	var frayed := 0 ## so many strands have given way
 
 
 class Mesh_:

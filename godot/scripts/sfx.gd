@@ -94,14 +94,16 @@ func quiet() -> void:
 
 
 ## A long sound that goes on while this is called, as loud as it is told and from where the thing is now. When it runs out the
-## next one starts. hush() ends it
-func groan(who, k: String, v: float, pitch: float, at: Vector3) -> void:
+## next one starts. hush() ends it. slide: its pitch follows too
+func groan(who, k: String, v: float, pitch: float, at: Vector3, slide := false) -> void:
 	if not _bank.has(k):
 		return
 	var p: AudioStreamPlayer3D = _groans.get(who)
 	if p and p.playing:
 		p.volume_db = move_toward(p.volume_db, linear_to_db(clampf(v * volume, .001, 1.6)), 2.5)
 		p.global_position = at
+		if slide:
+			p.pitch_scale = move_toward(p.pitch_scale, clampf(pitch, .4, 2.0), .02)
 		return
 	play(k, v, at, pitch, true)
 	_groans[who] = _last_p

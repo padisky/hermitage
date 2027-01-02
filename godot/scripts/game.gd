@@ -589,7 +589,7 @@ func _broke(j) -> void:
 		return
 	if rope:
 		cut_rope(j)
-		sfx.play("spring" if j.kind == "spring" else "snapchain" if j.kind == "Chain" else "snaprope", 1.0, at)
+		rope_goes(j, at)
 		say("The %s snaps at %d kN." % [j.kind.to_lower(), int(j.f / 1000.0)])
 	elif j.kind != "ball" or j.bent:
 		if j.kind == "hinge" and not j.link and (j.b.par == j.a or mach.turning.any(func(x): return x.has(j.b))):
@@ -598,6 +598,19 @@ func _broke(j) -> void:
 		fx.chips(at, 14, Color(.6, .45, .28))
 		var n: Array = j.names.map(M.name_of)
 		say("The joint between %s and %s tears apart." % n if n.size() == 2 else "A joint tears apart.")
+
+
+## the sound of a rope, chain or spring that parts. A tight rope goes with a crack and whips back, a slack one only tears
+func rope_goes(r: S.Rope, at: Vector3) -> void:
+	if r.kind != "Rope":
+		return sfx.play("spring" if r.kind == "spring" else "snapchain", 1.05, at)
+	var tight := r.load > .12
+	sfx.play("ropesnap" if tight else "ropepart", lerpf(.7, 1.3, clampf(r.load, 0.0, 1.0)) if tight else .8, at, rope_tone(r) * randf_range(.96, 1.04))
+
+
+## how high a rope sounds: 1 is a rope of 4 m, a long one is deeper
+static func rope_tone(r: S.Rope) -> float:
+	return clampf(pow(4.0 / maxf(.5, r.now), .25), .7, 1.4)
 
 
 func _snapped(b: S.Body, at: float) -> void:
@@ -1538,7 +1551,7 @@ func cut_line(r: S.Rope, e: float, by: Dictionary, pt: Vector3) -> bool:
 		return false
 	r.dead = true
 	cut_rope(r)
-	sfx.play("snapchain" if r.kind == "Chain" else "snaprope", 1.1, pt)
+	rope_goes(r, pt)
 	say("The %s is cut." % r.kind.to_lower())
 	return true
 
@@ -2674,11 +2687,48 @@ func _groan(dt: float) -> void:
 			l.append(x)
 	l.sort_custom(func(a, b): return a.felt > b.felt)
 	l = l.slice(0, GROANS)
+	var ropes := _creaking(dt)
 	for x in sfx.groaning():
-		if not l.has(x):
-			sfx.hush(x, .35 if mach.live.get(int(x.p.id)) == x else .05) # it has snapped: the crack is louder
+		if not (ropes.has(x) if x is S.Rope else l.has(x)):
+			sfx.hush(x, .35 if (not x.dead if x is S.Rope else mach.live.get(int(x.p.id)) == x) else .05) # it has snapped: the crack is louder
 	for x in l:
 		sfx.groan(x, "tension", lerpf(.25, 1.15, clampf((x.felt - .45) / .5, 0.0, 1.0)), M.Flex.tone(x.p) * randf_range(.96, 1.04), x.body.p)
+	for r in ropes:
+		var far: float = clampf((r.felt - .25) / .7, 0.0, 1.0)
+		sfx.groan(r, "ropestrain", lerpf(.15, 1.0, far), rope_tone(r) * lerpf(.88, 1.25, far), _rope_mid(r), true)
+
+
+const FRAY := [.68, .8, .89, .96] ## at these loads a strand of a rope gives way, each once
+
+
+## Ropes that creak now, the tightest first. A rope creaks while its pull changes or what hangs on it moves, higher and louder the
+## tighter it is. Near its end its strands pop one by one
+func _creaking(dt: float) -> Array[S.Rope]:
+	var l: Array[S.Rope] = []
+	for r in sim.ropes:
+		if r.dead or r.open or r.kind != "Rope":
+			continue
+		r.felt += (r.load - r.felt) * .6
+		r.used_to += (r.felt - r.used_to) * .07
+		r.tense -= dt
+		if r.frayed < FRAY.size() and r.felt > FRAY[r.frayed]:
+			r.frayed += 1
+			sfx.play("ropestrand", .5 + .15 * r.frayed, _rope_mid(r), rope_tone(r) * randf_range(.92, 1.08))
+			r.tense = maxf(r.tense, 1.5)
+		if r.felt < .25:
+			continue
+		if absf(r.felt - r.used_to) > .012 or r.bodies.any(func(b): return b.im > 0.0 and b.v.length_squared() > .03):
+			r.tense = maxf(r.tense, .8)
+		elif r.felt > .8 and r.tense < 0.0 and randf() < dt / 4.0:
+			r.tense = 2.2
+		if r.tense > 0.0 and (r.felt > .3 or sfx.groaning().has(r)):
+			l.append(r)
+	l.sort_custom(func(a, b): return a.felt > b.felt)
+	return l.slice(0, 2)
+
+
+func _rope_mid(r: S.Rope) -> Vector3:
+	return (r.bodies[0].to_w(r.locals[0]) + r.bodies[-1].to_w(r.locals[-1])) * .5
 
 
 # ---------------------------------------------------------------- camera and keys

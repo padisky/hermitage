@@ -1,6 +1,6 @@
 extends SceneTree
 ## Wood bends before it breaks, springs back, and shoots.
-## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [fire] [groan] [ballista] [catapult]
+## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [fire] [groan] [rope] [ballista] [catapult]
 ## Pictures, with a window: -- pics <folder> [names]
 
 const S := preload("res://scripts/solver.gd")
@@ -72,7 +72,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "fire", "groan", "ballista", "catapult"]:
+	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "fire", "groan", "rope", "ballista", "catapult"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -175,6 +175,59 @@ func _groan() -> void:
 	ok("thick and long wood groans deeper", v[0] > v[1] and v[1] > v[2] and v[2] > v[3] and v[3] > v[4] and absf(high / M.Flex.tone(l.p) - 1.0) < .05, "%s, heard %.2f" % [tones, high])
 	ticks(30)
 	ok("the groan ends when it breaks", not g.sfx.groaning().has(l))
+
+
+## a stone that gets heavier and heavier hangs on a rope. The sounds are read from the players themselves
+func _rope() -> void:
+	var hang := func(high: float, slack: int):
+		start('{"id":9,"k":"stone","a":[0,%f,0],"size":30,"dug":false}' % (high - 3.0), '{"k":"rope","kind":"Rope","slack":%d,"col":"none","nodes":[{"p":0,"at":[0,%f,0]},{"p":9,"at":[0,%f,0]}]}' % [slack, high, high - 2.85])
+		ticks(60)
+	var heard := func(k: String) -> int:
+		return g.sfx._pool.filter(func(p): return p.playing and g.sfx._bank[k].has(p.stream)).size()
+	hang.call(6.0, 0)
+	var r: S.Rope = g.sim.ropes[0]
+	var b: S.Body = live().body
+	ok("a light load hangs without a sound", r.load > 0.0 and r.load < .25 and not g.sfx.groaning().has(r), "load %.2f" % r.load)
+	var kg := b.m
+	var first := []
+	var last := []
+	var pops := 0
+	var was := 0
+	var snap := 0
+	var quiet := false
+	for i in 4000:
+		if r.felt < .5 or quiet:
+			kg += 2.0
+			b.set_mass(kg, Vector3.ONE * kg * .03)
+		else: # held still for a while in the middle
+			b.v *= .8
+			was += 1
+			quiet = was > 240
+			ok("held still, it is silent", not g.sfx.groaning().has(r)) if quiet else null
+		ticks(1)
+		pops = maxi(pops, r.frayed)
+		var p: AudioStreamPlayer3D = g.sfx._groans.get(r)
+		if p and not r.dead:
+			last = [r.load, p.volume_db, p.pitch_scale]
+			first = last if first.is_empty() else first
+		if r.dead:
+			snap = heard.call("ropesnap")
+			break
+	ok("it creaks higher and louder the tighter it gets", first.size() and last[0] > .9 and last[1] > first[1] + 4.0 and last[2] > first[2] * 1.1, "load, dB, pitch: %.2f %.0f %.2f to %.2f %.0f %.2f" % (first + last) if first else "never")
+	ok("its strands pop, then it snaps", r.dead and pops == 4 and snap == 1, "%d strands, at %d kg" % [pops, kg])
+	ticks(20)
+	ok("the creaking ends with it", not g.sfx.groaning().has(r))
+	hang.call(3.1, 30)
+	r = g.sim.ropes[0]
+	for p in g.sfx._pool: # no real time passes in a test: the old ones would play on
+		p.stop()
+	g.cut_line(r, 5000.0, {k = "axe"}, Vector3(0, 2, 0))
+	ok("a slack rope only tears when it is cut", r.dead and r.load < .12 and heard.call("ropepart") == 1 and heard.call("ropesnap") == 0, "load %.2f" % r.load)
+	hang.call(6.0, 0)
+	r = g.sim.ropes[0]
+	r.load = .5
+	g.cut_line(r, 5000.0, {k = "axe"}, Vector3(0, 5, 0))
+	ok("a tight one snaps", heard.call("ropesnap") == 1)
 
 
 func _blow() -> void:

@@ -617,7 +617,7 @@ func _rest(dt: float) -> void:
 		if _ropes.get(r, 0.0) > 2.2:
 			r.dead = true
 			g.cut_rope(r)
-			g.sfx.play("snaprope", .9, r.bodies[0].to_w(r.locals[0]))
+			g.rope_goes(r, r.bodies[0].to_w(r.locals[0]))
 			g.say("A rope burns through.")
 	if randf() < minf(.5, burning.size() * .03):
 		var s: Spot = burning.pick_random()

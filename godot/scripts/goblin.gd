@@ -517,7 +517,7 @@ static func _saw(f: F, g, r: S.Rope, at: Vector3, dt: float) -> void:
 		return
 	r.dead = true
 	g.cut_rope(r)
-	g.sfx.play("spring" if r.kind == "spring" else "snaprope", 1.1, at)
+	g.rope_goes(r, at)
 	g.say("A goblin has cut through the %s!" % r.kind.to_lower())
 	_done(f)
 

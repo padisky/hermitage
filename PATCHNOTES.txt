@@ -541,3 +541,15 @@ CHANGED
 CHANGED
 - How deep wood groans now depends on its size, both thickness and length. A thin
   short beam creaks high, a thick long one groans deep
+
+==============================================================================
+#39 - 2 January 2027 - New rope sounds
+==============================================================================
+NEW
+- Ropes creak when they carry a heavy load, higher and louder the tighter they get.
+  A rope that holds still goes quiet
+- Just before a rope breaks, its strands pop one after another
+CHANGED
+- A tight rope now breaks with a loud crack and both ends whip back
+- A slack rope only tears quietly when it is cut
+- Long ropes sound deeper than short ones
