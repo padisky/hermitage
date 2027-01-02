@@ -345,8 +345,13 @@ static func _box_near(sh: Dictionary, a: Vector3, b: Vector3, r: float) -> Dicti
 
 ## the spot where two parts touch, or null
 static func touching(p: Dictionary, q: Dictionary) -> Variant:
+	return meet(p, q).get("at")
+
+
+## the same, and how far they are apart (d, less than 0: one reaches into the other). Empty when they do not touch
+static func meet(p: Dictionary, q: Dictionary) -> Dictionary:
 	if p.is_empty() or q.is_empty():
-		return null
+		return {}
 	if boxy(p) or boxy(q):
 		var best := {}
 		if boxy(p) and boxy(q):
@@ -366,13 +371,44 @@ static func touching(p: Dictionary, q: Dictionary) -> Variant:
 			var y := q if boxy(p) else p
 			var s := seg(y)
 			best = _box_near(shape(x), s[0], s[1], part_r(y))
-		return null if best.is_empty() else best.at
+		return best
 	var a := seg(p)
 	var b := seg(q)
 	var st := S.seg_seg(a[0], a[1], b[0], b[1])
 	var x: Vector3 = a[0] + (a[1] - a[0]) * st.x
 	var y: Vector3 = b[0] + (b[1] - b[0]) * st.y
-	return (x + y) * .5 if x.distance_to(y) < part_r(p) + part_r(q) + .04 else null
+	var d := x.distance_to(y) - part_r(p) - part_r(q)
+	return {at = (x + y) * .5, d = d} if d < .04 else {}
+
+
+## a beam or log as the solver has it: its round ends lie within its length
+static func _inset(p: Dictionary) -> Dictionary:
+	if not p.k in ["beam", "log"] or boxy(p):
+		return p
+	var q := p.duplicate()
+	var d := v(p.b) - v(p.a)
+	var in_ := d.normalized() * minf(part_r(p), d.length() * .5)
+	q.a = arr(v(p.a) + in_)
+	q.b = arr(v(p.b) - in_)
+	return q
+
+
+## the parts that nails, hinges, axles or gears hold. What is not among them only lies somewhere, or hangs on ropes
+func fastened() -> Dictionary:
+	var held := {}
+	for l in links:
+		if not l.has("nodes"):
+			held[int(l.p)] = true
+			held[int(l.q)] = true
+	for p in parts:
+		if p.has("on"):
+			held[int(p.on)] = true
+			held[int(p.id)] = true
+		if p.k == "axle":
+			held[int(p.id)] = true
+			for x in bearings(p):
+				held[int(x[0].get("id", 0))] = true
+	return held
 
 
 # ---------------------------------------------------------------- editing
@@ -799,11 +835,14 @@ func compile(s: S) -> void:
 		_link(l)
 	_groups()
 	var sol := parts.filter(solid)
+	var held := fastened()
+	# what only lies on something goes on lying there. All else that touches passes through each other
+	var lies := func(p): return not held.has(int(p.id)) and not p.get("dug", false) and not p.get("camp", false) and p.k in ["beam", "log", "stone", "platform"]
 	for i in sol.size():
 		for j in range(i + 1, sol.size()):
 			if sol[i].get("camp", false) and sol[j].get("camp", false) and (absf(sol[i].a[0] - sol[j].a[0]) > 6.0 or absf(sol[i].a[2] - sol[j].a[2]) > 6.0 or sol[i].dug and sol[j].dug):
 				continue
-			if touching(sol[i], sol[j]) != null:
+			if touching(sol[i], sol[j]) != null and not ((lies.call(sol[i]) or lies.call(sol[j])) and meet(_inset(sol[i]), _inset(sol[j])).get("d", 1.0) > -.012):
 				for x in solids(live[int(sol[i].id)]):
 					for y in solids(live[int(sol[j].id)]):
 						sim.pass_through(x, y)

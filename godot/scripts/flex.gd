@@ -43,17 +43,7 @@ static func sag(p: Dictionary) -> float:
 
 ## Which parts of a plan bend. What nothing holds stays stiff: a log to throw, a ram that only hangs on ropes
 static func choose(m: M) -> Dictionary:
-	var held := {}
-	for l in m.links:
-		if not l.has("nodes"):
-			held[int(l.p)] = true
-			held[int(l.q)] = true
-	for p in m.parts:
-		if p.has("on"):
-			held[int(p.on)] = true
-		if p.k == "axle":
-			for x in m.bearings(p):
-				held[int(x[0].get("id", 0))] = true
+	var held := m.fastened()
 	var l := []
 	for p in m.parts:
 		if not (held.has(int(p.id)) or p.get("dug", false)) or p.k == "platform" and p.get("dug", false):
@@ -120,8 +110,15 @@ static func grow(m: M, p: Dictionary, b: S.Body, length: float) -> Array[S.Body]
 	if not dug and absf((b.q * S._unit(ax)).y) < .5:
 		slip = minf(SLIP, pow(sag(p), 2) * length / (2.25 * ei) / (n - 1))
 	var beat := (3.5 if dug else 9.9) * sqrt(ei / (kg / length * pow(length, 4))) # so fast it swings, rad/s
+	var calm := [] # all springs first, then all that calms them. Mixed, the one works against the other and it sags too far
 	for i in n - 1:
-		tie(m, segs[i], segs[i + 1], ei, b.bcap_i[weak], maxf(b.bcap_s[0], b.bcap_s[1]) > 1.25 * b.bcap_s[weak], slip, 2.0 * CALM / beat)
+		calm.append(tie(m, segs[i], segs[i + 1], ei, b.bcap_i[weak], maxf(b.bcap_s[0], b.bcap_s[1]) > 1.25 * b.bcap_s[weak], slip, 2.0 * CALM / beat))
+	for c in calm:
+		var d := m.sim.joint("ball", c[0], c[1], c[2])
+		d.grain = 0.0
+		d.lim = 9.0
+		d.give = c[3]
+		d.bend = c[4]
 	for i in n:
 		for k in i:
 			m.sim.pass_through(segs[k], segs[i])
@@ -181,8 +178,9 @@ static func weigh(s: S.Body, m: float, all: float, length: float) -> void:
 	s.set_mass(maxf(m, all * .02), ii)
 
 
-## two pieces become neighbours: a spring, a hinge for what is much wider than thick, and what calms it
-static func tie(m: M, a: S.Body, b: S.Body, ei: float, i: int, flat: bool, slip: float, calm: float) -> void:
+## two pieces become neighbours: a spring, and a hinge for what is much wider than thick. Returns what calms it: [the two,
+## where, how far it gives, how much]
+static func tie(m: M, a: S.Body, b: S.Body, ei: float, i: int, flat: bool, slip: float, calm: float) -> Array:
 	var o := Vector3.ZERO
 	o[a.bx] = a.bl * .5
 	var at := a.to_w(o)
@@ -197,11 +195,7 @@ static func tie(m: M, a: S.Body, b: S.Body, ei: float, i: int, flat: bool, slip:
 		var k := m.sim.joint("hinge", a, b, at, a.q * S._unit(i))
 		k.grain = 0.0
 		k.give = j.give
-	var d := m.sim.joint("ball", a, b, at)
-	d.give = j.give
-	d.grain = 0.0
-	d.lim = 9.0
-	d.bend = minf(.6, calm * w * h / give) / h
+	return [a, b, at, j.give, minf(.6, calm * w * h / give) / h]
 
 
 # ---------------------------------------------------------------- while it stands
