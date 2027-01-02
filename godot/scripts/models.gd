@@ -404,6 +404,9 @@ static func part(p: Dictionary, cuts := []) -> Node3D:
 static func _made(p: Dictionary, cuts := []) -> Node3D:
 	var g := _part(p, cuts)
 	fuse(g)
+	var w: Dictionary = p.get("disc", p)
+	if w.get("warp", 0.0) > 0.0:
+		M.Iron.warp(g, M.gear_r(w), w.warp, float(int(w.get("id", 1)) % 7))
 	return g
 
 
@@ -474,10 +477,15 @@ static func _part(p: Dictionary, cuts := []) -> Node3D:
 	var m := mat(c, kind_of(mt))
 	var raw := mat(0x9a9da2 if mt == "Iron" else 0xcfb07c, kind_of(mt))
 	if p.k in ["beam", "log", "wall", "platform"] and (p.has("brk") or p.has("gone") or not cuts.is_empty()):
-		if M.flat(p):
+		if M.flat(p) and mt == "Iron":
+			M.Iron.sheet(g, p, cuts)
+		elif M.flat(p):
 			Timber.planks(g, p, cuts)
 		else:
 			Timber.hewn(g, p, cuts)
+		return g
+	if mt == "Iron" and p.k in ["wall", "platform"]:
+		M.Iron.sheet(g, p, [])
 		return g
 	match p.k:
 		"beam":
@@ -550,7 +558,10 @@ static func _part(p: Dictionary, cuts := []) -> Node3D:
 			for i in s.o.size():
 				add(g, box(s.h[i].x * 2.0 - .01, s.h[i].y * 2.0, s.h[i].z * 2.0), m, s.o[i])
 		"shard":
-			Timber.shard(g, p)
+			if p.has("disc"):
+				_gear(g, p.disc, m)
+			else:
+				Timber.shard(g, p)
 		"spear", "sword", "knife", "axe", "mace", "torch", "hammer", "crowbar":
 			weapon(g, p.k)
 			if p.has("cut"):
@@ -571,12 +582,14 @@ static func _part(p: Dictionary, cuts := []) -> Node3D:
 ## Gives the picture of a part bones along its length, so that it bends without a kink: one in the middle of every piece, one
 ## where two pieces meet and one at each end. Its long triangles are cut up for that
 static func supple(l: M.Live) -> void:
-	var ax: int = l.body.bx
+	var ax: int = 0 if l.bent else l.body.bx
 	var xs := PackedFloat32Array()
-	for b: S.Body in l.segs:
-		xs.append(b.off[ax] - b.bl * .5)
-		xs.append(b.off[ax])
-	xs.append(l.segs[-1].off[ax] + l.segs[-1].bl * .5)
+	for b in (l.bent if l.bent else l.segs):
+		var o: float = b.off if l.bent else b.off[ax]
+		xs.append(o - b.bl * .5)
+		xs.append(o)
+		if xs.size() == (l.bent if l.bent else l.segs).size() * 2:
+			xs.append(o + b.bl * .5)
 	var k := Skeleton3D.new()
 	var u := Vector3.RIGHT if ax == 0 else Vector3.BACK
 	for i in xs.size():
@@ -721,31 +734,32 @@ static func _fan(vs: PackedVector3Array, ns: PackedVector3Array, v: Array[Vector
 ## puts the bones where the pieces are. between: where they are drawn, not where the solver has them
 static func sway(l: M.Live, between: bool) -> void:
 	var k := l.bones
-	if l.segs.is_empty(): # it is stiff now
+	var row: Array = l.segs if l.segs else l.bent
+	if row.is_empty(): # it is stiff now
 		for i in k.get_bone_count():
 			k.reset_bone_pose(i)
 		return
 	var main := l.body
-	var ax: int = main.bx
+	var ax: int = 0 if l.segs.is_empty() else main.bx
 	var u := Vector3.RIGHT if ax == 0 else Vector3.BACK
 	var q0: Quaternion = (main.sq if between else main.q).inverse()
 	var p0: Vector3 = main.sp if between else main.p
 	var ps := PackedVector3Array()
 	var qs: Array[Quaternion] = []
-	for b in l.segs:
-		ps.append(q0 * ((b.sp if between else b.p) - p0) + main.off)
-		qs.append((q0 * (b.sq if between else b.q)).normalized())
+	for b in row:
+		ps.append(b.p if l.segs.is_empty() else q0 * ((b.sp if between else b.p) - p0) + main.off)
+		qs.append(b.q if l.segs.is_empty() else (q0 * (b.sq if between else b.q)).normalized())
 	var n := ps.size()
 	for i in n:
 		_bone(k, i * 2 + 1, ps[i], qs[i])
 		if i < n - 1: # the curve through both middles, not the corner between them
-			var a := l.segs[i].bl * .5
-			var c := l.segs[i + 1].bl * .5
+			var a: float = row[i].bl * .5
+			var c: float = row[i + 1].bl * .5
 			var x := ps[i] + qs[i] * (u * a)
 			var y := ps[i + 1] - qs[i + 1] * (u * c)
 			_bone(k, i * 2 + 2, (x + y) * .5 + (qs[i + 1] * u * c - qs[i] * u * a) * .25 - (qs[i + 1] * u + qs[i] * u) * (c - a) * .125, qs[i].slerp(qs[i + 1], .5))
-	_bone(k, 0, ps[0] - qs[0] * (u * l.segs[0].bl * .5), qs[0])
-	_bone(k, n * 2, ps[n - 1] + qs[n - 1] * (u * l.segs[n - 1].bl * .5), qs[n - 1])
+	_bone(k, 0, ps[0] - qs[0] * (u * row[0].bl * .5), qs[0])
+	_bone(k, n * 2, ps[n - 1] + qs[n - 1] * (u * row[n - 1].bl * .5), qs[n - 1])
 
 
 static func _bone(k: Skeleton3D, i: int, p: Vector3, q: Quaternion) -> void:

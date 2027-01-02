@@ -451,7 +451,9 @@ static func touch(g, a: Wi.Tool, near: Array) -> void:
 			var big: float = 1e6 if Ma.solids(m).any(func(x): return x.im == 0.0) else Ma.weight(m)
 			var e := .5 * mm * big / (mm + big) * vn * vn
 			var j := Wi.passes(mm, big, vn)
-			if b.im > 0.0:
+			if b.im > 0.0 and b.sub and Ma.Iron.is_(m.p):
+				Ma.Iron.shove(g.mach, m, b, at, d, e)
+			elif b.im > 0.0:
 				g.sim.vpush(b, at - b.p, d * (Wi.passes(mm, b.m, vn) if b.sub else j))
 			g.noise(f, 30.0, .4)
 			if g._hurt_part(m, e, at, d, {k = "log", mat = "Oak"}) == "broke": # only what it took to break it is gone

@@ -310,7 +310,8 @@ func _made(l: M.Live) -> void:
 	l.node = Mo.part(l.p, l.cuts)
 	world.add_child(l.node)
 	if l.segs.is_empty():
-		pass
+		if l.bent:
+			Mo.supple(l)
 	elif sim.time > 0.0: # both halves of what snapped at once would make the picture stumble
 		_soon.append(l)
 	else:
@@ -347,7 +348,7 @@ func _redraw(l: M.Live) -> void:
 	l.node.transform = old.transform
 	old.queue_free()
 	l.bones = null
-	if not l.segs.is_empty():
+	if not l.segs.is_empty() or l.bent:
 		Mo.supple(l)
 	fire.redrawn(l)
 
@@ -1494,7 +1495,10 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 	if l.body:
 		var b := M.near(l, pt)
 		if b.im > 0.0:
-			sim.vpush(b, pt - b.p, n * sqrt(2.0 * e * 5.0))
+			if b.sub and M.Iron.is_(l.p):
+				M.Iron.shove(mach, l, b, pt, n, e)
+			else:
+				sim.vpush(b, pt - b.p, n * sqrt(2.0 * e * 5.0))
 	if a.k == "torch" and f.arm_p.get("lit", false):
 		fire.warm(pt, 1.0, .5)
 		fire.look.burst(pt, 8)

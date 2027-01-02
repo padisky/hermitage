@@ -134,6 +134,10 @@ struct Joint {
 	V la, lb, aa, ab, dir;
 	Q rel;
 	double lim = 1, give = 0, bend = 0, fmax = 0, mmax = 0, f = 0, mo = 0, load = 0, peak = 0, age = 0, s = 0, depth = 0, rate = 0;
+	// iron: from this moment on (Nm, about each axis of b) it gives way for good. hard: how much stronger each radian makes it
+	V yield;
+	double hard = 0, worn = 0;
+	bool flowed = false;
 };
 
 struct Rope {
@@ -632,7 +636,28 @@ struct Solver {
 			double s = d.w < 0 ? -2 : 2;
 			V e(d.x, d.y, d.z);
 			if (j.kind == NAIL) {
-				m = align(a, b, e * s, h, j.bend, &j);
+				V x = e * s;
+				if (j.yield.x > 0) {
+					V l = b.q.inv() * x;
+					double over = 0, k = 1 + j.hard * std::min(j.worn, 1.0);
+					for (int i = 0; i < 3; i++) {
+						V u = b.q * V(i == 0, i == 1, i == 2);
+						double t = l[i] / (j.yield[i] * k * (j.bend + (ang_w(a, u) + ang_w(b, u)) * h * h));
+						over += t * t;
+					}
+					if (over > 1) { // what is too much stays in it
+						double keep = 1 / std::sqrt(over);
+						V p = l * (1 - keep);
+						double t = p.len();
+						V n = p * (std::sin(t * .5) / std::max(t, 1e-12));
+						j.rel = j.rel * Q(n.x, n.y, n.z, std::cos(t * .5));
+						j.rel.norm();
+						j.worn += t;
+						j.flowed = true;
+						x = x * keep;
+					}
+				}
+				m = align(a, b, x, h, j.bend, &j);
 			} else {
 				double l = e.len() * 2;
 				if (l > j.lim) align(a, b, e * (s * (l - j.lim) / l), h);
@@ -1548,6 +1573,17 @@ struct Solver {
 				w.whole(i);
 				w.whole(bodies[i].told ? 1 : 0);
 			}
+		c = 0;
+		for (int k : jorder)
+			if (joints[k].flowed) c++;
+		w.whole(c);
+		for (int k : jorder)
+			if (joints[k].flowed) {
+				joints[k].flowed = false;
+				w.whole(k);
+				w.quat(joints[k].rel);
+				w.num(joints[k].worn);
+			}
 	}
 
 	// ---------------------------------------------------------- questions of the game
@@ -1768,7 +1804,7 @@ static void go(void *, GDExtensionClassInstancePtr self, const GDExtensionConstV
 			s.stir = true;
 			break;
 		}
-		case JOINT: { // row kind a b la lb rel aa ab lim give bend fmax mmax depth rate dir dead
+		case JOINT: { // row kind a b la lb rel aa ab lim give bend fmax mmax depth rate dir dead yield hard worn
 			size_t r = (size_t)whole(a[1]);
 			if (r >= s.joints.size()) s.joints.resize(r + 1);
 			Joint &j = s.joints[r];
@@ -1798,6 +1834,9 @@ static void go(void *, GDExtensionClassInstancePtr self, const GDExtensionConstV
 			j.rate = num(a[16]);
 			j.dir = vec(a[17]);
 			j.dead = dead;
+			j.yield = vec(a[19]);
+			j.hard = num(a[20]);
+			j.worn = num(a[21]);
 			s.stir = true;
 			break;
 		}

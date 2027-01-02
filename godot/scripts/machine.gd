@@ -4,6 +4,7 @@ extends RefCounted
 const S := preload("res://scripts/solver.gd")
 const R := preload("res://scripts/rules.gd")
 const Flex := preload("res://scripts/flex.gd")
+const Iron := preload("res://scripts/iron.gd")
 
 
 class Live: ## one part while the machine exists
@@ -25,6 +26,10 @@ class Live: ## one part while the machine exists
 	var used_to := 0.0 ## the same over the last second
 	var tense := 0.0 ## and for how many more seconds it groans
 	var stale := false ## it has to be drawn again
+	var gave := 0.0 ## iron: so many radians it has bent since somebody last asked
+	var gave_at := Vector3.ZERO
+	var tears := false
+	var bent: Array = [] ## iron that is bent and one stiff body again: where its pieces are, [{off, bl, p, q}]
 	var shown_p := Vector3.INF
 	var shown_q := Quaternion.IDENTITY
 
@@ -674,13 +679,13 @@ static func joint_of(p: Dictionary) -> Vector2:
 	var s := section(p)
 	var m: Dictionary = R.MATS[p.mat]
 	var lo := minf(s.x, s.y)
-	return Vector2(m.shear * s.x * s.y * .35, m.bend * maxf(s.x, s.y) * lo * lo / 6.0 * .4 * (.6 if flat(p) else 1.0))
+	return Vector2(m.shear * s.x * s.y * .35, m.bend * maxf(s.x, s.y) * lo * lo / 6.0 * (.65 if p.mat == "Iron" else .4) * (.6 if flat(p) else 1.0)) # iron bends before its nails give up
 
 
 func _bend_of(p: Dictionary, b: S.Body, length: float, fix: int) -> void:
 	if not (p.k in ["beam", "log", "platform"]) or length < .7:
 		return
-	var s: float = R.MATS[p.mat].bend
+	var s: float = R.MATS[p.mat].bend * (Iron.SOFT if p.mat == "Iron" else 1.0)
 	if p.k == "platform":
 		var h := b.bh[0]
 		var th := h.y * 2.0
@@ -790,6 +795,8 @@ func _live(p: Dictionary, b: S.Body, cuts := [], cells := PackedFloat32Array(), 
 	l.segs = segs
 	l.cuts = cuts
 	l.cells = cells
+	if p.has("kink"):
+		Iron.kinked(l)
 	live[int(p.id)] = l
 	if made.is_valid():
 		made.call(l)
@@ -1291,7 +1298,7 @@ func winds() -> Array:
 func snap(b: S.Body, s: float) -> bool:
 	var p := b.pt
 	var l: Live = live.get(int(p.get("id", -1)))
-	if not l or not b.bend or live.size() > 220:
+	if not l or not b.bend or live.size() > 220 or Iron.is_(p) and not l.tears:
 		return false
 	if not l.segs.is_empty():
 		return Flex.snap(self, l, b, s)
@@ -1524,6 +1531,8 @@ func harm(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> Strin
 		return ""
 	if l.p.k == "wall" or l.p.k == "platform":
 		return _harm_cells(l, e, pt, dir, by)
+	if Iron.is_(l.p) and l.p.k in ["beam", "log"]:
+		return Iron.struck(self, l, e, pt, dir, by)
 	var f := e * tool_k(by, l.p) / need
 	if f < .025:
 		return ""
@@ -1532,6 +1541,9 @@ func harm(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> Strin
 	cracked = l.dam < .5 and l.dam + f >= .5
 	l.dam += f
 	_notch(l, f, l.dam, pt, dir, by)
+	if Iron.is_(l.p) and l.p.k == "gear" and int(l.dam * 8.0) > int(l.p.get("warp", 0.0) * 8.0):
+		l.p.warp = minf(l.dam, 1.0)
+		l.stale = true
 	if l.dam < 1.0:
 		return "hurt"
 	var b := near(l, pt)
@@ -1622,7 +1634,19 @@ func shatter(l: Live, _pt: Vector3, dir: Vector3, e: float, ash := false) -> voi
 		b2.shy = sim.time + .25
 		b2.v = vel + dir * kick * (.5 + randf() * .7) + Vector3(randf() - .5, randf(), randf() - .5) * 2.4
 		b2.w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 9.0
-	if p.k == "gear":
+	if p.k == "gear" and mt == "Iron": # it does not break, it is only good for nothing any more
+		var r := gear_r(p)
+		var x := loose({k = "shard", name = "bent " + name_of(p), mat = "Iron", t = 6.0, box = Vector3(r * .76, r * .76, maxf(.05, gear_w(p) * .5)), kg = m, disc = p.duplicate(), was = p.id}, at, q)
+		x.pt.disc.warp = 1.0
+		x.v = vel + dir * kick * .5
+		x.w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 3.0
+		x.shy = sim.time + .25
+	elif p.k == "axle" and mt == "Iron":
+		var n := v(p.a).distance_to(v(p.b))
+		var x := loose({k = "log", name = "bent axle", mat = "Iron", t = p.t, sharp = 0, kg = m, a = [0, 0, 0], b = [n, 0, 0], kink = randf_range(.5, .9), was = p.id}, at, q)
+		x.v = vel + dir * kick * .5
+		x.shy = sim.time + .25
+	elif p.k == "gear":
 		# wedges, like a cake
 		var r := gear_r(p)
 		var n := 3 if r < .16 else 5 if r < .45 else 7
@@ -1693,6 +1717,9 @@ func _harm_cells(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -
 	l.cells[c] += f
 	l.dam = l.cells[c]
 	_notch(l, f, l.dam, pt, dir, by)
+	if Iron.is_(l.p) and not l.segs.is_empty() and Flex.crook(l) > .03: # a bent plate only gets more dents
+		l.cells[c] = minf(l.cells[c], .99)
+		l.dam = l.cells[c]
 	if l.dam < 1.0:
 		return "hurt"
 	var left := (l.dam - 1.0) * need
@@ -2016,7 +2043,7 @@ func _debris(p: Dictionary, b: S.Body, cells: Array, dir: Vector3, kick: float, 
 func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictionary) -> void:
 	var p := l.p
 	var b := near(l, pt)
-	if not b or not p.k in ["beam", "log", "wall", "platform"] or not p.mat in ["Pine", "Oak", "Ironwood"]:
+	if not b or not p.k in ["beam", "log", "wall", "platform"] or not p.mat in ["Pine", "Oak", "Ironwood", "Iron"]:
 		return
 	var x := b.to_l(pt)
 	var n := Vector3.ZERO
@@ -2039,6 +2066,8 @@ func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictio
 		return
 	n = n.normalized()
 	x += b.off
+	if Iron.is_(p):
+		return _dent(l, f, x, n, deep)
 	var k: String = by.get("k", "")
 	var edge := k in ["axe", "sword", "knife", "spear"]
 	var add := deep * ((.05 + .45 * minf(f, 1.0)) if edge else (.02 + .12 * minf(f, 1.0)))
@@ -2054,6 +2083,22 @@ func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictio
 	c.d = minf(c.d + add, deep * (.55 if edge else .2))
 	c.w = c.d * .75 + .018 if edge else .05 + c.d * 1.5
 	c.c = clampf(dam * .95 - .1, 0.0, .85)
+	l.stale = true
+
+
+## iron has no notches. A plate bulges, a beam gets a dent
+func _dent(l: Live, f: float, x: Vector3, n: Vector3, deep: float) -> void:
+	var sheet := flat(l.p)
+	var add := .3 * pow(minf(f, 1.0), .6) if sheet else deep * .22 * pow(minf(f, 1.0), .5)
+	for c in l.cuts:
+		if c.n.dot(n) > .7 and c.p.distance_to(x) < (.25 if sheet else .1):
+			c.d = minf(c.d + add, .4 if sheet else deep * .3)
+			c.w = c.w if sheet else .04 + c.d * 1.2
+			l.stale = true
+			return
+	if l.cuts.size() >= 16:
+		l.cuts.remove_at(randi() % 7)
+	l.cuts.append({p = x, n = n, d = add, w = .04 + add * 1.2, c = 0.0, r = .2 if sheet else .1, dent = true, sd = randf() * 99.0})
 	l.stale = true
 
 

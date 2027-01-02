@@ -54,11 +54,16 @@ static func sag(p: Dictionary) -> float:
 	return 2.0 * strain(p) / thin(p) * pow(length_of(p), 2) / (3.0 if p.get("dug", false) else 12.0) if can(p) else 0.0
 
 
-## Which parts of a plan bend. What nothing holds stays stiff: a log to throw, a ram that only hangs on ropes
+## Which parts of a plan bend, iron of every kind too (iron.gd). Wood that nothing holds stays stiff: a log to throw, a ram that only hangs on ropes
 static func choose(m: M) -> Dictionary:
 	var held := m.fastened()
 	var l := []
+	var out := {}
 	for p in m.parts:
+		if M.Iron.can(p):
+			if out.size() < M.Iron.MOST and not (p.get("dug", false) and (p.k == "platform" or _buried(m, p, length_of(p)) > length_of(p) * .6)):
+				out[int(p.id)] = true
+			continue
 		if not (held.has(int(p.id)) or p.get("dug", false)) or p.k == "platform" and p.get("dug", false):
 			continue
 		if p.get("dug", false) and _buried(m, p, length_of(p)) > length_of(p) * .6:
@@ -67,7 +72,6 @@ static func choose(m: M) -> Dictionary:
 		if s >= LEAST:
 			l.append([s * (1.0 if held.has(int(p.id)) else .1), int(p.id)])
 	l.sort_custom(func(a, b): return a[0] > b[0])
-	var out := {}
 	for x in l.slice(0, MOST):
 		out[x[1]] = true
 	return out
@@ -80,8 +84,9 @@ static func grow(m: M, p: Dictionary, b: S.Body, length: float) -> Array[S.Body]
 	m._bend_of(p, b, maxf(length, .7), end)
 	var ax := b.bx
 	var weak := 0 if b.bcap_s[0] <= b.bcap_s[1] else 1
-	var turn := 2.0 * strain(p) / thin(p) * length # how far its ends turn against each other before it breaks
-	var n := 3 if turn < .9 else 5 if turn < 1.9 else 7
+	var iron := M.Iron.is_(p)
+	var turn := 0.0 if iron else 2.0 * strain(p) / thin(p) * length # how far its ends turn against each other before it breaks
+	var n := M.Iron.pieces(length) if iron else 3 if turn < .9 else 5 if turn < 1.9 else 7
 	while n > 3 and length / n < .2:
 		n -= 2
 	var ls: Array[float] = []
@@ -112,10 +117,16 @@ static func grow(m: M, p: Dictionary, b: S.Body, length: float) -> Array[S.Body]
 		s.bl = ls[i]
 		m.sim.add(s)
 		var root: bool = dug and i == (n - 1 if end > 0 else 0)
-		m.sim.track(s, ax, ls[i], [[b.bcap_i[0], b.bcap_s[0]], [b.bcap_i[1], b.bcap_s[1]]], b.bsig, end if root else 0)
+		m.sim.track(s, ax, ls[i], [[b.bcap_i[0], b.bcap_s[0]], [b.bcap_i[1], b.bcap_s[1]]], b.bsig * (M.Iron.HOLD if iron else 1.0), end if root else 0)
 		if not root:
 			weigh(s, kg * ls[i] / length, kg, length)
 		segs.append(s)
+	if iron:
+		for i in n - 1:
+			M.Iron.tie(m, segs[i], segs[i + 1], b.bsig * (2.0 if p.has("blade") else 1.0))
+			for k in i + 1:
+				m.sim.pass_through(segs[k], segs[i + 1])
+		return segs
 	var ei := b.bsig * b.bcap_s[weak] / (2.0 * strain(p) / thin(p))
 	# between two supports that do not move it could not sink without becoming longer. Real nails slip a little, here the wood
 	# stretches instead. Posts do not, or they would sink under a house
@@ -215,6 +226,7 @@ static func tie(m: M, a: S.Body, b: S.Body, ei: float, i: int, flat: bool, slip:
 
 ## once every tick, before the solver runs
 static func step(m: M, dt: float) -> void:
+	M.Iron.step(m)
 	if m.limber_t < SOFT_IN:
 		m.limber_t += dt
 		var k := lerpf(.04, 1.0, smoothstep(0.0, 1.0, m.limber_t / SOFT_IN))
@@ -235,7 +247,7 @@ static func step(m: M, dt: float) -> void:
 			for b in r.bodies:
 				tied[b] = true
 	for l in m.live.values():
-		if l.segs.is_empty() or l.segs.any(func(b): return b.im == 0.0 or tied.has(b)):
+		if l.segs.is_empty() or M.Iron.is_(l.p) or l.segs.any(func(b): return b.im == 0.0 or tied.has(b)):
 			continue
 		# nothing holds it any more and it is straight again: one thing that lies about. One that still sags between two walls
 		# goes on sagging until somebody takes it
@@ -297,6 +309,8 @@ static func stiffen(m: M, l: M.Live) -> void:
 	b.pt = p
 	b.p = mid / long
 	b.q = q
+	if M.Iron.is_(p) and p.k != "platform" and crook(l) > .015:
+		M.Iron.crooked(l, b)
 	b.v = v / maxf(kg, .001)
 	var d := e.p - a.p
 	b.w = d.cross(e.v - a.v) / maxf(.01, d.length_squared()) + way * l.body.w.dot(way)
@@ -403,7 +417,7 @@ static func snap(m: M, l: M.Live, b: S.Body, s: float) -> bool:
 		for x in segs:
 			x.off -= o
 			x.pt = np
-			x.bsig = maxf(x.bsig, m.strong(np) * 12.0) # what is left does not go on breaking by itself
+			x.bsig = maxf(x.bsig, m.strong(np) * 50.0 if M.Iron.is_(np) else m.strong(np) * 12.0) # what is left does not go on breaking by itself
 			x.damp = 1.1
 			x.rare = true
 			if x.im > 0.0:

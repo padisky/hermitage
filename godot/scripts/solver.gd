@@ -277,6 +277,15 @@ class Joint:
 	var grain := -1.0 ## 0 or more: it holds the pieces of bending wood together, and this is how far it yields
 	var names := []
 	var link = null
+	# iron that bends for good: from this moment on (Nm, about each axis of b) it gives way, hard: so much stronger each radian
+	# makes it, worn: how far it has been bent, to and fro
+	var yield_ := Vector3.ZERO:
+		set(x):
+			yield_ = x
+			fresh = true
+	var hard := 0.0
+	var worn := 0.0
+	var seen := 0.0 ## as much of it as the game has noticed
 	# stab
 	var s := 0.0
 	var depth := 0.0:
@@ -646,7 +655,19 @@ func _solve_joint(j: Joint, h: float) -> void:
 		var s := -2.0 if d.w < 0.0 else 2.0
 		var e := Vector3(d.x, d.y, d.z)
 		if j.kind == "nail":
-			m = _align(a, b, e * s, h, j.bend, j)
+			var x := e * s
+			if j.yield_.x > 0.0:
+				var l2 := b.q.inverse() * x
+				var over := 0.0
+				for i in 3:
+					var u := b.q * _unit(i)
+					over += pow(l2[i] / (j.yield_[i] * (1.0 + j.hard * minf(j.worn, 1.0)) * (j.bend + (ang_w(a, u) + ang_w(b, u)) * h * h)), 2)
+				if over > 1.0: # what is too much stays in it
+					var p := l2 * (1.0 - 1.0 / sqrt(over))
+					j.rel = (j.rel * Quaternion(p.normalized(), p.length())).normalized()
+					j.worn += p.length()
+					x /= sqrt(over)
+			m = _align(a, b, x, h, j.bend, j)
 		else:
 			var l := e.length() * 2.0
 			if l > j.lim:
@@ -1748,7 +1769,7 @@ func _push(dt: float, mid: bool) -> void:
 			j.fresh = true
 		if j.fresh:
 			j.fresh = false
-			_n.go(JOINT, j.row, KINDS[j.kind], maxi(0, j.a.row), maxi(0, j.b.row), j.la, j.lb, j.rel, j.aa, j.ab, j.lim, j.give, j.bend, j.fmax, j.mmax, j.depth, j.rate, j.dir, j.dead or j.a.row < 0 or j.b.row < 0)
+			_n.go(JOINT, j.row, KINDS[j.kind], maxi(0, j.a.row), maxi(0, j.b.row), j.la, j.lb, j.rel, j.aa, j.ab, j.lim, j.give, j.bend, j.fmax, j.mmax, j.depth, j.rate, j.dir, j.dead or j.a.row < 0 or j.b.row < 0, j.yield_, j.hard, j.worn)
 		jl.append(j.row)
 	if jl != _jl_sent:
 		_stamp += 1
@@ -1855,7 +1876,7 @@ func _simulate_fast(dt: float) -> void:
 	_jfreed = []
 	_n.go(REST, not no_rest)
 	_push(dt, false)
-	var room := bodies.size() * 20 + joints.size() * 5 + ropes.size() * 8 + roots.size() * 2 + 6000
+	var room := bodies.size() * 20 + joints.size() * 8 + ropes.size() * 8 + roots.size() * 2 + 6000
 	if _out.size() < room:
 		_out.resize(room)
 	_n.go(RUN, _out, _out.size(), dt, rate, hand, watch, _ask_, on_hit.is_valid())
@@ -1932,6 +1953,16 @@ func _simulate_fast(dt: float) -> void:
 		if _rows[o[i]]:
 			_rows[o[i]].resting = o[i + 1] == 1
 		i += 2
+	n = o[i]
+	i += 1
+	for k in n:
+		var j: Joint = _jrows[o[i]]
+		if j:
+			var told := j.fresh
+			j.rel = o[i + 1]
+			j.worn = o[i + 2]
+			j.fresh = told # it comes from there
+		i += 3
 	# everything is up to date again: now what broke
 	if on_break.is_valid():
 		for x in broken:
