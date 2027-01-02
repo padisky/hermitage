@@ -1476,7 +1476,7 @@ func shatter(l: Live, _pt: Vector3, dir: Vector3, e: float, ash := false) -> voi
 		var gr := grid(p)
 		var gone: Dictionary = p.get("gone", {})
 		_debris(p, b, range(gr.nu * gr.nv).filter(func(i): return not gone.has(i)), dir, kick, vel)
-	elif b and b.bo.size() > 0:
+	elif p.k == "stairs" and b and b.bo.size() > 0:
 		# the steps lie side by side
 		var h := Vector3(v(p.a).distance_to(v(p.b)) * .5, p.h * .35, p.w * .5)
 		var n := clampi(roundi(h.x * 2.0 / .32), 3, 9)

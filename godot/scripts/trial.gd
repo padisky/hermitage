@@ -138,6 +138,9 @@ func _judge() -> void:
 		var id := int(p.id)
 		if _m.links.any(func(l): return l.nodes.any(func(n): return int(n.p) == id) if l.has("nodes") else int(l.p) == id or int(l.q) == id):
 			continue
+		var l: M.Live = _m.live.get(id)
+		if l and l.body and l.body.p.y > (p.a[1] + (p.b[1] if p.has("b") else p.a[1])) * .5 - .3:
+			continue # it lies on something, and stays there
 		if minf(p.a[1], p.b[1] if p.has("b") else p.a[1]) > .8:
 			_add("The %s is not attached to anything, so it will fall." % M.name_of(p))
 
