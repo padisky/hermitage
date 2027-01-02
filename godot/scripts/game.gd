@@ -64,6 +64,7 @@ var throw_off := false ## it is the shield that you are about to throw
 var tuck := 0.0 ## for how long your hand has been at the belt, to put the weapon away or to draw it
 var cranking := {}
 var crank_msg := ""
+var crank_back := false ## Shift: the other way round
 var crank_fast := 1.0 ## for testing: how many times faster you crank
 var felt := {} ## the last blow that landed, for the tests
 var guard_on := false
@@ -948,6 +949,7 @@ func tick(dt: float) -> void:
 		if b.resting and b.lp == b.p:
 			continue
 		b.drive = false
+		b.back = false
 		b.lp = b.p
 		b.lq = b.q
 	_arrive(dt)
@@ -2591,7 +2593,10 @@ func _crank(dt: float) -> void:
 		cranking.full = true
 	elif cranking.avg < .35:
 		cranking.full = false
-	b.drive = not (cranking.full or ld > .8)
+	b.back = crank_back
+	if crank_back:
+		cranking.full = false
+	b.drive = crank_back or not (cranking.full or ld > .8)
 	# a smaller ratio turns faster. The force grows along, up to three times, or a heavy machine would never get up to speed
 	b.ratio = cranking.ratio / crank_fast
 	sim.hand = 450.0 * pow(me.str, .8) * crank_fast * minf(3.0, crank_fast)
@@ -2616,7 +2621,7 @@ func _crank(dt: float) -> void:
 				why = "The rope is as tight as it dares to go" if cranking.full else "Stuck: you pull with %d kg of force, it weighs %d kg" % [int(w.force / R.GRAV), int(w.load.m)]
 				break
 		hud.tip(why)
-	var t := sim.time * 9.0
+	var t := sim.time * (-9.0 if crank_back else 9.0)
 	var at := l.node.position + Vector3(0, 0, 0)
 	var hand := at + l.node.global_transform.basis * Vector3(cos(t) * .2, sin(t) * .2, .5)
 	me.hold_r = hand
@@ -2640,6 +2645,7 @@ func crank_start() -> void:
 func crank_stop() -> void:
 	if not cranking.is_empty() and cranking.l.body:
 		cranking.l.body.drive = false
+		cranking.l.body.back = false
 		cranking.l.body.ratio = cranking.ratio
 	cranking = {}
 
@@ -2838,6 +2844,7 @@ func _read_keys() -> void:
 	duck_ = k.call(KEY_CTRL) > 0.0
 	push_on = k.call(KEY_C) > 0.0 and hold.is_empty() and me.act.is_empty()
 	dig_on = k.call(KEY_Z) > 0.0
+	crank_back = run_
 	if k.call(KEY_F) > 0.0:
 		crank_start()
 	elif not cranking.is_empty():

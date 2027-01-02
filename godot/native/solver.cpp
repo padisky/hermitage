@@ -91,7 +91,7 @@ struct Body {
 	int grp = -1;
 	int64_t who = 0;
 	double thrown = 0, free_t = 0, cool = 0, emin = 0;
-	bool drive = false;
+	int drive = 0; // 1: somebody cranks it, -1: the other way
 	double press_f = 0;
 	V press, press0;
 	int par = -1;
@@ -698,7 +698,7 @@ struct Solver {
 	void ratchet(Body &g) {
 		double t = theta(g);
 		if (t > g.top) {
-			if (g.drive) g.top = t;
+			if (g.drive > 0) g.top = t;
 		} else if (t < g.top && g.ii.z > 0) {
 			spin(g, (g.top - t) / g.ii.z);
 		}
@@ -1312,7 +1312,11 @@ struct Solver {
 			}
 			if (b.drive) {
 				V a = b.q * V(0, 0, 1);
-				if (b.w.dot(a) < CRANKSPEED / b.ratio) b.w += a * (hand * HANDLE * b.ratio * b.ii.z * h);
+				double s = CRANKSPEED / b.ratio;
+				if (b.drive < 0) { // the ratchet lets go tooth by tooth: what hangs on it comes down no faster than you turn
+					if (theta(b) - b.top < s * h) b.top -= s * h;
+					if (b.w.dot(a) > -s) b.w -= a * (hand * HANDLE * b.ratio * b.ii.z * h);
+				} else if (b.w.dot(a) < s) b.w += a * (hand * HANDLE * b.ratio * b.ii.z * h);
 			}
 			b.p += b.v * h;
 			nudge(b.q, b.w * (h * .5));
@@ -1955,7 +1959,7 @@ static void go(void *, GDExtensionClassInstancePtr self, const GDExtensionConstV
 			Body &b = s.bodies[i];
 			double f = num(a[2]);
 			V at = vec(a[3]);
-			bool drive = whole(a[4]) != 0;
+			int drive = (int)whole(a[4]);
 			if (std::fabs(f - b.press_f) > 1 || drive != b.drive || (f > 0 && (at - b.press0).len2() > .0036)) {
 				s.rouse(i);
 				b.press0 = at;

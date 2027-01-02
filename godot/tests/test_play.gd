@@ -115,6 +115,17 @@ func _build() -> void:
 	var y0: float = sb.p.y
 	ticks(1.5)
 	check(absf(sb.p.y - y0) < .15, "let go, the ratchet holds it")
+	g.crank_start()
+	g.crank_back = true
+	var fast := 0.0
+	for i in 90:
+		g.tick(1.0 / 60.0)
+		fast = maxf(fast, -sb.v.y)
+	g.crank_stop()
+	g.crank_back = false
+	var y1: float = sb.p.y
+	ticks(1.5)
+	check(y1 < y0 - .3 and fast < 2.0 and absf(sb.p.y - y1) < .15, "turned back it comes down slowly, from %.1f to %.1f m, %.1f m/s at most, and holds again" % [y0, y1, fast])
 	g.stop()
 
 

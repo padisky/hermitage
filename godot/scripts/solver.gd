@@ -127,6 +127,7 @@ class Body:
 			crank = x
 			rare = true
 	var drive := false
+	var back := false ## it is cranked the other way
 	var ratio := 1.0:
 		set(x):
 			ratio = x
@@ -1430,7 +1431,14 @@ func _substep(h: float) -> void:
 				_rec(b, r, Vector3(0, -b.press_f * h * h, 0))
 		if b.drive:
 			var a := b.q * Vector3.BACK
-			if b.w.dot(a) < CRANKSPEED / b.ratio:
+			if b.back:
+				# the ratchet lets go tooth by tooth: what hangs on it comes down no faster than you turn
+				var s := CRANKSPEED / b.ratio
+				if theta(b) - b.top < s * h:
+					b.top -= s * h
+				if b.w.dot(a) > -s:
+					b.w -= a * (hand * HANDLE * b.ratio * b.ii.z * h)
+			elif b.w.dot(a) < CRANKSPEED / b.ratio:
 				b.w += a * (hand * HANDLE * b.ratio * b.ii.z * h)
 		b.p += b.v * h
 		var d := b.w * (h * .5)
@@ -1524,7 +1532,7 @@ func _substep(h: float) -> void:
 func _ratchet(g: Body) -> void:
 	var t := theta(g)
 	if t > g.top:
-		if g.drive:
+		if g.drive and not g.back:
 			g.top = t
 	elif t < g.top:
 		_spin(g, (g.top - t) / g.ii.z)
@@ -1739,7 +1747,7 @@ func _push(dt: float, mid: bool) -> void:
 			_rare(b)
 		if b.press_f > 0.0 or b.drive or b.pressed:
 			b.pressed = b.press_f > 0.0 or b.drive
-			_n.go(PRESS, b.row, b.press_f, b.press, b.drive)
+			_n.go(PRESS, b.row, b.press_f, b.press, (-1 if b.back else 1) if b.drive else 0)
 		io[k] = b.p
 		io[k + 1] = b.q
 		io[k + 2] = b.v

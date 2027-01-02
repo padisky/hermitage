@@ -198,6 +198,11 @@ func _ride() -> void:
 		ticks(1)
 	check(b.p.x - x0 > 3.0, "the crank drives it %.1f m in 5 s" % (b.p.x - x0))
 	check(absf(g.me.root.p.x - b.p.x) < 1.6 and g.me.y > .6, "you ride along, %.1f m from its middle" % (g.me.root.p.x - b.p.x))
+	g.crank_back = true
+	for i in 480: # it has to brake first
+		ticks(1)
+	check(b.v.x < -1.0, "turned the other way it brakes and drives back, %.1f m/s" % b.v.x)
+	g.crank_back = false
 	g.crank_stop()
 
 
