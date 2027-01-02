@@ -362,7 +362,7 @@ static func warm() -> Node3D:
 	bones_skin()
 	for i in 4:
 		goblin_skin(i)
-	for k in ["skull", "jaw", "brain", "heart", "guts", "ribs", "meat", "shell", "rib", "bone"]:
+	for k in ["skull", "jaw", "brain", "heart", "guts", "ribs", "meat", "shell", "rib", "bone", "eye", "teeth"]:
 		for i in range(7, 13):
 			part({k = "gore", what = k, size = i * .1}).free()
 		g.add_child(part({k = "gore", what = k, size = 1.0}))
@@ -840,8 +840,9 @@ static func chop(mesh: Mesh, tf: Transform3D, at: Vector3, n: Vector3) -> ArrayM
 	return _keep(mesh, far)
 
 
-## tears a ragged hole into a mesh. at and r: where and how big, in the space of tf. rag: how uneven its rim is
-static func bite(mesh: Mesh, tf: Transform3D, at: Vector3, r: float, sd := 0.0, rag := 1.0) -> ArrayMesh:
+## tears a ragged hole into a mesh. at and r: where and how big, in the space of tf. rag: how uneven its rim is.
+## ring: only what lies within so many times r stays. roots: from roots_of(), an ear goes with the spot it grows on
+static func bite(mesh: Mesh, tf: Transform3D, at: Vector3, r: float, sd := 0.0, rag := 1.0, ring := 0.0, roots := {}) -> ArrayMesh:
 	var v0: PackedVector3Array = raw_of(mesh)[0]
 	var far := PackedFloat32Array()
 	far.resize(v0.size())
@@ -849,11 +850,53 @@ static func bite(mesh: Mesh, tf: Transform3D, at: Vector3, r: float, sd := 0.0, 
 		var d := tf * v0[i] - at
 		var l := d.length()
 		if l > r * 1.55 or l < r * .5: # far from the rim nothing has to be worked out
-			far[i] = l - r
+			far[i] = l - r if ring == 0.0 or l < r else r * ring - l
 			continue
 		var u := d.normalized()
 		far[i] = d.length() / (r * (1.0 + rag * (.3 * sin(u.x * 5.0 + sd) * sin(u.y * 6.0 + sd * 2.0) + .2 * sin((u.z + u.y) * 13.0 + sd * 3.0)))) - 1.0
+		if ring > 0.0:
+			far[i] = minf(far[i], ring - l / r)
+	if not roots.is_empty():
+		for i in v0.size():
+			if roots.has(v0[i]):
+				for k in [0.0, .35, .7]:
+					far[i] = minf(far[i], (tf * (roots[v0[i]] as Vector3).lerp(v0[i], k) - at).length() / r - 1.0)
 	return _keep(mesh, far)
+
+
+## what stands out from a head, ears, a long nose, tusks, and the spot each bit of it grows on. all: round_of() it.
+## like: another mesh with the same corners, then the answer is for that one
+static func roots_of(mesh: Mesh, all: PackedFloat32Array, like: Mesh) -> Dictionary:
+	var raw := raw_of(mesh)
+	var v: PackedVector3Array = raw[0]
+	var ix: PackedInt32Array = raw[2]
+	var next := {}
+	for t in range(0, ix.size(), 3):
+		for k in 3:
+			var a := v[ix[t + k]]
+			if not next.has(a):
+				next[a] = []
+			next[a].append(v[ix[t + (k + 1) % 3]])
+			next[a].append(v[ix[t + (k + 2) % 3]])
+	var root := {}
+	var todo := []
+	for a: Vector3 in next:
+		if under(all, a) > a.length() * -.1:
+			root[a] = a
+			todo.append(a)
+	var n := 0
+	while n < todo.size():
+		for b in next[todo[n]]:
+			if not root.has(b):
+				root[b] = root[todo[n]]
+				todo.append(b)
+		n += 1
+	var out := {}
+	var w: PackedVector3Array = raw_of(like)[0]
+	for i in v.size():
+		if root.get(v[i], v[i]) != v[i]:
+			out[w[i]] = root[v[i]]
+	return out
 
 
 const RAW := [0x4a0a0d, 0xb9a380, 0x2a0506, 0x9c5f58, 0x5e2a2a, 0x6e1418] ## torn flesh, broken bone, blood, brain, its folds, meat
@@ -863,66 +906,97 @@ static func _raw_color(i: int) -> Color:
 	return Color.hex(RAW[i] << 8 | 255).srgb_to_linear()
 
 
+## how far away the skin of a head is from its middle, all round. h: half its size. The open neck and the ears do not count
+static func round_of(mesh: Mesh, h: Vector3) -> PackedFloat32Array:
+	var l := PackedFloat32Array()
+	for i in 17:
+		for j in 32:
+			var d := Vector3(sin(i * PI / 16) * cos(j * TAU / 32), cos(i * PI / 16), sin(i * PI / 16) * sin(j * TAU / 32))
+			var out := 1.0 / (d / h).length()
+			var k := meets(mesh, Transform3D.IDENTITY, Vector3.ZERO, d)
+			l.append(maxf(k, out * .7) if k >= 0.0 else out * 1.25)
+	# an ear is far longer than what is round it
+	var even := l.duplicate()
+	for i in 17:
+		for j in 32:
+			var near := []
+			for a in range(-2, 3):
+				for b in range(-3, 4):
+					near.append(l[clampi(i + a, 0, 16) * 32 + posmod(j + b, 32)])
+			near.sort()
+			even[i * 32 + j] = minf(l[i * 32 + j], near[17] * 1.12)
+	return even
+
+
+## how deep under the skin a spot is
+static func under(all: PackedFloat32Array, at: Vector3) -> float:
+	var l := at.length()
+	if l < .0001:
+		return all[0]
+	var i := acos(clampf(at.y / l, -1.0, 1.0)) / PI * 16.0
+	var j := fposmod(atan2(at.z, at.x) / TAU * 32.0, 32.0)
+	var i0 := mini(int(i), 15)
+	var j0 := int(j) % 32
+	var j1 := (j0 + 1) % 32
+	return lerpf(lerpf(all[i0 * 32 + j0], all[i0 * 32 + j1], j - int(j)), lerpf(all[i0 * 32 + 32 + j0], all[i0 * 32 + 32 + j1], j - int(j)), i - i0) - l
+
+
 ## closes what bite() tore open, with the same at, r, sd and rag: a bowl that ends exactly at the rim of the hole. The broken
 ## edge of the skull runs round it, and what is left of the brain lies in it
-static func bowl(mesh: Mesh, tf: Transform3D, at: Vector3, r: float, sd := 0.0, rag := 1.0) -> ArrayMesh:
-	const N := 56
-	const K := 24
-	# the net is finest straight down, where the head is
-	var way := func(i: float, j: float) -> Vector3:
-		i = 1.0 - (1.0 - i) * (1.0 - i)
-		return Vector3(sin(i * PI) * cos(j * TAU), cos(i * PI), sin(i * PI) * sin(j * TAU))
-	var edge := func(u: Vector3) -> float: return r * (1.0 + rag * (.3 * sin(u.x * 5.0 + sd) * sin(u.y * 6.0 + sd * 2.0) + .2 * sin((u.z + u.y) * 13.0 + sd * 3.0)))
-	# how far away the skin is behind the bottom of the hole. Every second direction is enough for that
-	var skin := PackedFloat32Array()
-	for i in range(0, K + 1, 2):
-		for j in range(0, N, 2):
-			var u: Vector3 = way.call(float(i) / K, float(j) / N)
-			if u.y > -.2:
-				skin.append(0.0)
-				continue
-			var rim: float = edge.call(u)
-			var q := at + u * rim
-			var side := Vector3(u.x, 0, u.z).normalized() if absf(u.x) + absf(u.z) > .01 else Vector3.RIGHT
-			if meets(mesh, tf, q, side) >= 0.0 and meets(mesh, tf, q, -side) >= 0.0: # inside the head
-				var l := meets(mesh, tf, q, u)
-				skin.append(rim + l if l >= 0.0 else r * 9.0) # or down the open neck
-			else:
-				var l := meets(mesh, tf, q, -u)
-				skin.append(rim - l if l >= 0.0 else 0.0)
-	var n2 := N / 2
+## all: round_of() the head. ax: which way the hole looks. home: from here to the space of the head, h: how big that is.
+## Leaves two lists with the mesh: spots along the rim, and spots on the bottom
+static func bowl(all: PackedFloat32Array, at: Vector3, r: float, sd: float, rag: float, ax: Vector3, home: Transform3D, h: Vector3) -> ArrayMesh:
+	const N := 42
+	var x0 := ax.cross(Vector3.RIGHT if absf(ax.x) < .7 else Vector3.UP).normalized()
+	var z0 := x0.cross(ax)
+	var big := (h.x + h.y + h.z) / 3.0
 	var vs := PackedVector3Array()
 	var cs := PackedColorArray()
 	var far := PackedFloat32Array()
 	var c := range(6).map(_raw_color)
-	for i in K + 1:
+	var rims := PackedVector3Array()
+	var bed := PackedVector3Array()
+	for i in N + 1:
 		for j in N + 1:
-			var u: Vector3 = way.call(float(i) / K, float(j % N) / N)
-			var a := (i / 2) * n2
-			var b := mini((i + 1) / 2, K / 2) * n2
-			var j0 := (j / 2) % n2
-			var j1 := ((j + 1) / 2) % n2
-			var l := (skin[a + j0] + skin[a + j1] + skin[b + j0] + skin[b + j1]) * .25
-			var rim: float = edge.call(u)
-			var deep := clampf((l - rim) / (r * .2), 0.0, 1.0)
-			var low := smoothstep(.0, -.4, u.y) # a flap of scalp that stayed on has no brain in it
-			var q := u * rim / r
-			var f := sin(q.x * 15.0 + 2.2 * sin(q.z * 8.0 + sd)) * sin(q.z * 13.0 + 2.0 * sin(q.x * 7.0 + q.y * 9.0 + sd))
-			var fold := smoothstep(0.0, .4, absf(f))
+			# a square net, bent round the bottom of the hole
+			var s := i * 2.0 / N - 1.0
+			var t := j * 2.0 / N - 1.0
+			var x := s * sqrt(1.0 - t * t * .5)
+			var z := t * sqrt(1.0 - s * s * .5)
+			var w := sqrt(x * x + z * z)
+			var u := -ax if w < .0001 else -ax * cos(w * 1.8) + (x0 * x + z0 * z) / w * sin(w * 1.8)
+			var rim := r * (1.0 + rag * (.3 * sin(u.x * 5.0 + sd) * sin(u.y * 6.0 + sd * 2.0) + .2 * sin((u.z + u.y) * 13.0 + sd * 3.0)))
+			var q1 := home * (at + u * rim)
+			var l := under(all, q1)
+			var deep := clampf(l / (big * .2), 0.0, 1.0)
+			var q := u * rim / big * .8
+			var qx := q.dot(x0)
+			var qz := q.dot(z0)
+			var f := sin(qx * 17.0 + 2.6 * sin(qz * 8.0 + sd)) * sin(qz * 15.0 + 2.4 * sin(qx * 7.0 + sd * 2.0))
+			var fold := smoothstep(0.0, .45, absf(f))
+			var brain := smoothstep(-.42, -.12, q1.y / h.y) * smoothstep(.8, .45, q1.x / h.x) # else it is the face, or the throat
 			# behind the edge of bone it goes down a bit, and in the middle the brain swells out
-			var full := low * smoothstep(.5, .95, deep) * (.1 + .05 * fold + .04 * sin(q.x * 4.0 + sd) * sin(q.z * 5.0 + sd * 2.0)) - .07 * smoothstep(.12, .45, deep)
-			vs.append(at + u * minf(rim * (1.0 - full), l * .985))
-			far.append(l - rim)
-			var k: Color = (c[4] as Color).lerp(c[3], fold) if low > .5 else c[5]
+			var full := smoothstep(.5, .95, deep) * lerpf(-.1 - .1 * fold, .08 + .09 * fold + .05 * sin(qx * 5.0 + sd) * sin(qz * 6.0 + sd * 2.0), brain) - .07 * smoothstep(.12, .45, deep)
+			vs.append(at + u * (rim + clampf(-full * big, -big, maxf(0.0, l * .7))))
+			far.append(l)
+			if deep >= 1.0:
+				bed.append(vs[-1])
+			if j > 0 and (l >= 0.0) != (far[-2] >= 0.0):
+				rims.append(at + u * rim)
+			var k := (c[0] as Color).lerp(c[5], fold).lerp((c[4] as Color).lerp(c[3], fold), brain)
 			k = k.lerp(c[2], smoothstep(.25, .6, sin(q.x * 6.0 + sd * 3.0) * sin(q.y * 7.0 + q.z * 6.0 + sd)) * .85)
 			k = (c[2] as Color).lerp(k, smoothstep(.45, .7, deep))
 			k = (c[1] as Color).lerp(k, smoothstep(.25, .4, deep))
 			cs.append((c[0] as Color).lerp(k, smoothstep(.04, .12, deep)))
-	return _keep(_sheet(vs, cs, N + 1, func(x: Vector3) -> Vector3: return at - x), far)
+	var out := _keep(_sheet(vs, cs, N + 1, func(v: Vector3) -> Vector3: return at - v, false), far)
+	if out:
+		out.set_meta("rim", rims)
+		out.set_meta("bed", bed)
+	return out
 
 
 ## a net of points, wide of them in a row, as a surface. out: which way it faces at a spot
-static func _sheet(vs: PackedVector3Array, cs: PackedColorArray, wide: int, out: Callable) -> ArrayMesh:
+static func _sheet(vs: PackedVector3Array, cs: PackedColorArray, wide: int, out: Callable, closed := true) -> ArrayMesh:
 	var ns := PackedVector3Array()
 	ns.resize(vs.size())
 	var ix := PackedInt32Array()
@@ -938,7 +1012,7 @@ static func _sheet(vs: PackedVector3Array, cs: PackedColorArray, wide: int, out:
 					ix.append_array(t)
 				for k in t:
 					ns[k] += n
-	for i in range(0, vs.size(), wide): # the last point of a row is the first one again
+	for i in range(0, vs.size() if closed else 0, wide): # the last point of a row is the first one again
 		ns[i] += ns[i + wide - 1]
 		ns[i + wide - 1] = ns[i]
 	for i in ns.size():
@@ -1344,7 +1418,9 @@ static func _indexed(vs: PackedVector3Array, ns: PackedVector3Array, ix: PackedI
 
 
 ## the inside of a cut
-static func raw_meat() -> StandardMaterial3D:
+static func raw_meat(deep := false) -> StandardMaterial3D:
+	if deep: # inside a skull: the skin right over it would throw a dotted shadow
+		return shadeless(raw_meat())
 	if not _mats.has("raw meat"):
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
@@ -1353,6 +1429,24 @@ static func raw_meat() -> StandardMaterial3D:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mats["raw meat"] = m
 	return _mats["raw meat"]
+
+
+## the same, but no shadow falls on it
+static func shadeless(m: StandardMaterial3D) -> StandardMaterial3D:
+	if not m.has_meta("shadeless"):
+		var c: StandardMaterial3D = m.duplicate()
+		c.disable_receive_shadows = true
+		m.set_meta("shadeless", c)
+	return m.get_meta("shadeless")
+
+
+## the same mesh, d thinner all round
+static func sunk(mesh: Mesh, d: float) -> ArrayMesh:
+	var a := raw_of(mesh)
+	var v: PackedVector3Array = a[0].duplicate()
+	for i in v.size():
+		v[i] -= a[1][i] * d
+	return _indexed(v, a[1], a[2], null)
 
 
 ## where a line from o along d meets a mesh: how far, or -1
@@ -1410,6 +1504,15 @@ static func gib(g: Node3D, what: String, s: float) -> void:
 			for i in 7:
 				add(o, box(.008, .012, .007), mat(0xcfc3a0, "bone"), Vector3(.036 - absf(i - 3) * .006, .017, (i - 3) * .0085))
 			add(o, ball(.03, 8), flesh(2), Vector3(-.015, .004, 0), Vector3.ZERO, Vector3(1.5, .35, .8))
+		"eye":
+			add(o, ball(.0125, 10), mat(0xcfc6b4, "bone"))
+			add(o, ball(.0062, 8), mat([0x39505a, 0x3b2a1a, 0x40523a][i0 % 3], "bone"), Vector3(.0078, 0, 0))
+			add(o, ball(.0032, 6), mat(0x080606, "bone"), Vector3(.0122, 0, 0))
+			add(o, cyl(.0012, .004, .034, 5), flesh(1), Vector3(-.024, -.002, 0), Vector3(0, .3, PI / 2))
+		"teeth":
+			for i in 2 + i0 % 4:
+				add(o, box(.008, .013, .007), mat(0xcfc3a0, "bone"), Vector3(.011 * sin(i * 2.1), .006, (i - 1.5) * .0095), Vector3(i * .7, i, .2 * i))
+			add(o, rock(i0 % 6), flesh(i0 % 4), Vector3(-.004, -.004, 0), Vector3.ZERO, Vector3(.02, .009, .024))
 		"brain":
 			for z in [-1, 1]:
 				add(o, rock(z + 3), mat(0xa86a64, "flesh"), Vector3(0, 0, z * .024), Vector3.ZERO, Vector3(.052, .036, .028))

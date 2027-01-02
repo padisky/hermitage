@@ -448,3 +448,20 @@ CHANGED
 FIXED
 - Burst heads were hollow and you could see through them. Now there is a broken
   edge of skull, with what is left of the brain inside
+
+==============================================================================
+#34 - 2 January 2027 - Every head breaks its own way
+==============================================================================
+NEW
+- A head breaks where it was hit: the crown, the back, the side, the face or the
+  jaw. In the crown you see brain, in the face meat and teeth
+- No two breaks are the same. The hole is big or small, round or long, smooth or
+  jagged, with splinters of bone along the edge
+- The harder the blow, the bigger the hole
+- A very great force blows the whole head to pieces, a giant stone for example
+- A broken head can be broken again in another place. The third time nothing is
+  left of it
+- Eyes and teeth fly out as well
+CHANGED
+- A head that breaks stays on the neck, unless nothing is left of it
+- Heads break faster, without a stutter. Loading takes a little longer for it

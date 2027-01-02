@@ -8,6 +8,7 @@ const R := preload("res://scripts/rules.gd")
 const Mo := preload("res://scripts/models.gd")
 const Ma := preload("res://scripts/machine.gd")
 const Bones := preload("res://scripts/bones.gd")
+const Skull := preload("res://scripts/skull.gd")
 
 
 ## all torn off parts around this spot
@@ -66,7 +67,7 @@ static func hit(p, by: Dictionary, pt: Vector3, n: Vector3, m: float, v: float, 
 	if h.has("fell"):
 		f.strip(h.fell.slot)
 	if bursts:
-		burst(p, n, Ma.name_of(by))
+		burst(p, n, Ma.name_of(by), pt, h.E0 / need)
 		return h
 	var broken := false
 	for q in h.out:
@@ -109,39 +110,41 @@ static func split(p, n: Vector3) -> void:
 	p.who.say("The %s comes off." % R.label(p.n))
 
 
-static func burst(p, n: Vector3, what: String) -> void:
+static func burst(p, n: Vector3, what: String, pt = null, hard := 1.0) -> void:
 	var f = p.who
 	var g = f.g
 	var at: Vector3 = p.b.p
 	f.say("The %s crushes the %s." % [what, p.b.pt.get("name", R.label(p.n))])
 	g.shake = maxf(g.shake, .12)
 	if p.smashed >= 8:
-		return apart(p, n)
+		return apart(p, n, pt, hard)
 	_mess(f, at, n, 1.0)
 	p.smashed = 9
 	p.broke = true
 	p.dmg = 1.0
-	if p.n != "head":
-		f._rip(p, n)
-		_bits(f, ["meat", "meat"], at, n)
+	if p.n == "head":
+		if not Skull.blow(p, pt, n, hard):
+			_bits(f, Skull.spill(p), at, n)
 		return
-	var old: Array = p.node.get_children().filter(func(x): return not x.has_meta("open") and not _has_open(x))
-	f._skull(p, p.node, Transform3D.IDENTITY)
-	p.inside = {}
-	for x in old:
-		x.queue_free()
-	_bits(f, ["skull", "skull", "jaw", "brain", "brain", "meat"], at, n)
+	f._rip(p, n)
+	_bits(f, ["meat", "meat"], at, n)
 
 
 static func _has_open(x: Node) -> bool:
 	return x.find_children("*", "MeshInstance3D", true, false).any(func(m): return m.has_meta("open"))
 
 
-## it was pulp already. A limb or a head is gone now, a trunk only loses more of itself
-static func apart(p, n: Vector3) -> void:
+## it was pulp already. A limb is gone now, a head breaks once more, a trunk only loses more of itself
+static func apart(p, n: Vector3, pt = null, hard := 1.0) -> void:
 	var f = p.who
+	if p.n == "head":
+		_mess(f, p.b.p, n, 1.3)
+		var at: Vector3 = p.b.p
+		if not Skull.blow(p, pt, n, hard):
+			_bits(f, Skull.spill(p), at, n)
+		return
 	_mess(f, p.b.p, n, 1.3)
-	if not p.limb and p.n != "head":
+	if not p.limb:
 		p.smashed += 1
 		f._rip(p, n)
 		_bits(f, ["guts" if p.n == "belly" else "ribs", "meat", "meat"], p.b.p, n)
@@ -151,7 +154,7 @@ static func apart(p, n: Vector3) -> void:
 	for k in p.kids:
 		if f.P[k].j2 and not f.P[k].gone:
 			split(f.P[k], n)
-	_bits(f, ["brain", "jaw", "meat", "meat"] if p.n == "head" else ["meat", "meat", "meat", "meat"], p.b.p, n)
+	_bits(f, ["meat", "meat", "meat", "meat"], p.b.p, n)
 	_gone(p)
 
 
@@ -200,7 +203,10 @@ static func halve(p, pt: Vector3, n: Vector3, cut: Vector3) -> void:
 		mid += ax * clampf((l - mid).dot(ax), -.3 * h.z, .3 * h.z)
 	var hides: Array = f._hides(p).filter(func(q): return q[0].visible)
 	var skin := hides.filter(func(q): return q[0].has_meta("skin"))
-	var rest: Array = p.node.get_children().filter(func(x): return x is Decal or x.has_meta("open") or _has_open(x))
+	var rest: Array = p.node.get_children().filter(func(x): return not x.has_meta("shell") and x.visible and (x is Decal or x.has_meta("open") or _has_open(x)))
+	for x in p.node.get_children():
+		if x.has_meta("shell"):
+			hides.append([x, x.transform])
 	var name: String = R.NAMES[R.base(p.n)]
 	for s in [1.0, -1.0]:
 		var d: Vector3 = ax * s

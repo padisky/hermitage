@@ -148,6 +148,7 @@ func _ready() -> void:
 	add_child(ed)
 	ed.load_ready("Swinging log")
 	var w := Mo.warm()
+	F.Skull.warm(F.MAN.parts.head[2], F.TROLL.parts.head[2], F.Goblin.body().parts.head[2])
 	cam.add_child(w)
 	w.add_child(fire.look.warm())
 	w.position = Vector3(0, 0, -3)

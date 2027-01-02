@@ -12,6 +12,7 @@ const Troll := preload("res://scripts/troll.gd")
 const Bones := preload("res://scripts/bones.gd")
 const Goblin := preload("res://scripts/goblin.gd")
 const Scraps := preload("res://scripts/scraps.gd")
+const Skull := preload("res://scripts/skull.gd")
 
 
 class Part:
@@ -43,6 +44,7 @@ class Part:
 	var dyn := false
 	var broke := false
 	var smashed := 0
+	var caved := [] ## a head: where it is broken open, see skull.gd
 	var pulp := 0.0 ## dead or torn off: how much of what it takes to burst it has had already
 	var splint: Node3D = null ## sticks bound round a broken limb: it holds again, but not like before
 	var mend := 0 ## how many nights the bone has had to grow together
@@ -772,51 +774,10 @@ func _rip(p: Part, n: Vector3) -> void:
 		_skin_layer(Mo.add(p.node, Mo.rock(i), Mo.flesh(i), at * .72 + o, Vector3(randf(), randf(), randf()) * 3.0, Vector3(.35, .18, .28) * r * randf_range(.5, .9)))
 
 
-## what is left of a head that burst, and what lies in it: a broken edge of bone and the rest of the brain.
-## onto: what it hangs on from now on, tf: where the head is on that
-func _skull(p: Part, onto: Node3D, tf: Transform3D) -> void:
-	# the whole crown is gone, down to about the eyes. The edge is jagged, but it goes round in one piece
-	const RAG := .26
-	var at := Vector3(-.1, 1.14, 0) * p.h
-	var r: float = 1.12 * p.h.y
-	var sd := randf() * 9.0
-	var main := false
-	for q in _hides(p):
-		var m: MeshInstance3D = q[0]
-		if not m.has_meta("shape"):
-			continue
-		var hair: bool = m.material_override is StandardMaterial3D and not m.has_meta("skin")
-		var cut := Mo.bite(m.mesh, q[1], at, r * (1.06 if hair else 1.0), sd, RAG)
-		if cut:
-			var i := Mo.add(onto, cut, Mo.both(m.material_override) if hair else m.material_override)
-			i.transform = tf * q[1]
-			_skin_layer(i)
-		if main or not m.has_meta("skin"):
-			continue
-		main = true
-		var raw := Mo.bowl(m.mesh, q[1], at, r, sd, RAG)
-		if raw:
-			var i := Mo.add(onto, raw, Mo.raw_meat())
-			i.transform = tf
-			_skin_layer(i)
-		var edge := Mo.bite(m.mesh, q[1], at, r * .97, sd, RAG)
-		if edge:
-			var i := Mo.add(onto, edge, Mo.both(Mo.mat(0xb9a380, "bone")))
-			i.transform = tf * Transform3D(Basis.from_scale(Vector3.ONE * .95), at * .05) * q[1]
-			_skin_layer(i)
-	# lumps of brain, some of them over the edge
-	for k in 6:
-		var a := k * 2.4 + sd
-		var u := Vector3(cos(a) * (.1 + .05 * k), -1, sin(a) * (.1 + .04 * k)).normalized()
-		var i := Mo.add(onto, Mo.rock(k), Mo.mat([0x8f544e, 0x7c403b, 0x9c5f58, 0x5e0b10][k % 4], "flesh"))
-		i.transform = tf * Transform3D(Basis.from_euler(Vector3(a, k, a * 2.0)) * Basis.from_scale(Vector3(.11, .07, .09) * r * randf_range(.7, 1.25)), at + u * r * .93)
-		_skin_layer(i)
-
-
 func _gib(what: String, at: Vector3, n: Vector3, kg: float, size := 1.0) -> void:
 	size = snappedf(size * (1.0 if kind == "man" else 2.6), .1)
-	var t: float = {brain = 7.0, heart = 7.0, jaw = 5.0, skull = 12.0, guts = 10.0, ribs = 14.0}.get(what, 8.0) * size
-	var b: S.Body = g.make_loose({k = "gore", what = what, size = size, t = t, kg = kg * pow(size, 3), name = {skull = "piece of a skull", shell = "piece of a skull", meat = "lump of flesh"}.get(what, what)}, at + Vector3(randf() - .5, randf() - .3, randf() - .5) * .16 * size, Quaternion.from_euler(Vector3(randf(), randf(), randf()) * TAU))
+	var t: float = {brain = 7.0, heart = 7.0, jaw = 5.0, eye = 2.5, teeth = 3.0, skull = 12.0, guts = 10.0, ribs = 14.0}.get(what, 8.0) * size
+	var b: S.Body = g.make_loose({k = "gore", what = what, size = size, t = t, kg = kg * pow(size, 3), name = {skull = "piece of a skull", shell = "piece of a skull", meat = "lump of flesh", teeth = "few teeth"}.get(what, what)}, at + Vector3(randf() - .5, randf() - .3, randf() - .5) * .16 * size, Quaternion.from_euler(Vector3(randf(), randf(), randf()) * TAU))
 	b.v = n * randf_range(1.0, 4.5) + Vector3(randf() - .5, randf_range(.3, 1.1), randf() - .5) * 3.4
 	b.w = Vector3(randf() - .5, randf() - .5, randf() - .5) * 16.0
 	b.damp = 3.0
@@ -1433,9 +1394,9 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	if bursts:
 		p.cool = sim.time + .7
 		if p.smashed >= 8:
-			Scraps.apart(p, n)
+			Scraps.apart(p, n, pt, h.E0 / burst_at)
 		else:
-			burst(p, n, Ma.name_of(by))
+			burst(p, n, Ma.name_of(by), pt, h.E0 / burst_at)
 		return true
 	if melee:
 		h.stuck = false
@@ -1654,7 +1615,8 @@ func _splash(at: Vector3, v: float) -> void:
 
 
 ## far too much for flesh and bone: the part bursts
-func burst(p: Part, n: Vector3, what: String) -> void:
+## pt: where it was hit, hard: how many times what it takes
+func burst(p: Part, n: Vector3, what: String, pt = null, hard := 1.0) -> void:
 	var man := kind == "man"
 	_splash(p.tf.origin, 1.35 if p.limb else 1.8)
 	_tear(p.tf.origin, .92 if man else .6, .7)
@@ -1672,22 +1634,11 @@ func burst(p: Part, n: Vector3, what: String) -> void:
 	if p.n == "head":
 		_silence(.03)
 		mute = true
-		p.loose = true
-		p.gone = true
-		if p.j2:
-			p.j2.dead = true
-			p.j2 = null
-		_torn(p, false)
-		# the lower jaw and a rag of cheek stay on the neck, the rest is all over the place
-		var u: Part = P[p.par]
-		_skull(p, u.node, u.tf.affine_inverse() * p.tf)
 		var at: Vector3 = p.b.p
-		for w in ["skull", "skull", "jaw", "brain", "brain", "meat", "meat"]:
-			_gib(w, at, n, .35, randf_range(.75, 1.05))
-		g.fx.crumbs(at, 46, 4.2, n)
-		sim.drop(p.b)
-		p.b = null
-		p.node.visible = false
+		if not Skull.blow(p, pt, n, hard):
+			for w in Skull.spill(p):
+				_gib(w, at, n, .35, randf_range(.75, 1.05))
+			g.fx.crumbs(at, 46, 4.2, n)
 	else:
 		_rip(p, n)
 		var at: Vector3 = p.b.p - n * minf(p.h.x, p.h.z)
@@ -1715,7 +1666,7 @@ func burst(p: Part, n: Vector3, what: String) -> void:
 		var was := dead
 		dead = true
 		bleed = maxf(bleed, 2.0 if man else 4.0)
-		var t := "The %s %s the %s." % [what, "bursts" if p.n == "head" else "flattens", R.label(p.n)]
+		var t := "The %s %s the %s." % [what, "flattens" if p.n != "head" else "bursts" if p.gone else "breaks open", R.label(p.n)]
 		if was:
 			say(t)
 		else:
@@ -3237,6 +3188,8 @@ func _shape(p: Part, mesh: Mesh, m: Material, at := Vector3.ZERO) -> void:
 	i.set_meta("shape", true)
 	if m is ShaderMaterial or p.node.get_child_count() == 1 or m == p.node.get_child(0).material_override:
 		i.set_meta("skin", true)
+		if p.n == "head" and not p.node.has_meta("whole"):
+			p.node.set_meta("whole", mesh) # skull.gd breaks it
 
 
 func _build() -> void:
