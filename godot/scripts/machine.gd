@@ -229,6 +229,11 @@ func riders(id, still := {}) -> Dictionary:
 	return g
 
 
+## is anything built onto a gear, wheel or axle?
+func has_arms() -> bool:
+	return links.any(func(l): return not l.has("nodes") and l.k == "nail" and (spins(part(l.p)) or spins(part(l.q))))
+
+
 ## is it nailed to something that stands still, so that it cannot turn at all?
 func jammed(id) -> bool:
 	var still := {0: true}

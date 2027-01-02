@@ -1,7 +1,7 @@
 extends SceneTree
 ## Beams, logs, stones, platforms and walls that are fixed to gears, wheels and axles, and turn with them.
 ## godot --headless --path . --script res://tests/spokes.gd -- [arm] [axle] [mill] [kinds] [tools] [rod] [move] [jam] [tear]
-## Pictures, with a window: -- pics <folder>
+## -- make  writes the ready-made "Whirling beams" again
 
 const S := preload("res://scripts/solver.gd")
 const M := preload("res://scripts/machine.gd")
@@ -18,6 +18,13 @@ func _init() -> void:
 
 func _run() -> void:
 	var what := OS.get_cmdline_user_args()
+	if what.size() and what[0] == "make":
+		m = M.new()
+		_whirl()
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://machines/ready_made.json"))
+		d["Whirling beams"] = JSON.parse_string(m.to_text())
+		FileAccess.open("res://machines/ready_made.json", FileAccess.WRITE).store_string(JSON.stringify(d))
+		return quit()
 	seed(3)
 	g = load("res://main.tscn").instantiate()
 	g.keys_on = false
@@ -124,8 +131,8 @@ func _axle() -> void:
 	ok("its weight turns the axle, and it swings there", low < -.98 and most < 4.0 and whole() and absf(body(x).p.y - 1.9) < .03, "lowest %.2f, %.1f° off" % [low, most])
 
 
-## a heavy sweep with four arms, driven by a small gear on a big one, as fast as it goes
-func _mill() -> void:
+## four heavy arms on an axle, driven by a small gear on a big one. The ready-made machine is this one
+func _whirl() -> Array:
 	post(0, -.5)
 	var p := post(0, .5)
 	var x: Dictionary = m.add_part({k = "axle", mat = "Oak", t = 12, a = [0, 1.9, -1.3], b = [0, 1.9, .9]})
@@ -134,6 +141,14 @@ func _mill() -> void:
 	var arms := []
 	for d in [Vector3.RIGHT, Vector3.UP, Vector3.LEFT, Vector3.DOWN]:
 		arms.append(bar(Vector3(0, 1.9, -1.1), Vector3(0, 1.9, -1.1) + d * 1.7, 14))
+	return [x, c, arms]
+
+
+func _mill() -> void:
+	var all := _whirl()
+	var x: Dictionary = all[0]
+	var c: Dictionary = all[1]
+	var arms: Array = all[2]
 	ok("the big gear meshes with the small one", Sh.meshes(c, m.parts[3]) > 3.9 and not m.jammed(x.id))
 	for fast in [1.0, 20.0]:
 		play(Vector3(.2, 0, 2.0))

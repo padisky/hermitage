@@ -178,7 +178,7 @@ func _film() -> void:
 	elif _i < WIND:
 		var cranks := _s.bodies.filter(func(b): return b.crank)
 		var ws := _m.winds().filter(func(w): return w.force > 0.0 and not w.r.dead)
-		if cranks.is_empty() or ws.is_empty():
+		if cranks.is_empty() or ws.is_empty() and (_i > 300 or not _m.has_arms()):
 			_i = WIND
 			return
 		var ld := 0.0

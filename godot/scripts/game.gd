@@ -2576,7 +2576,7 @@ func _crank(dt: float) -> void:
 		cranking.click = 0.0
 		sfx.play("lever", .22, b.p, 1.5)
 	if cranking.still > .7 or cranking.full:
-		var why := "Nothing turns" if not sim.ropes.is_empty() and ws.is_empty() or M.is_wheel(l.p) else "No rope is winding onto this"
+		var why := "Something holds it, it cannot turn" if mach.jammed(l.p.id) else "Too heavy to turn like this. A small gear that drives a big one gives more force" if mach.has_arms() else "Nothing turns" if not sim.ropes.is_empty() and ws.is_empty() or M.is_wheel(l.p) else "No rope is winding onto this"
 		for w in ws:
 			if w.force > 0.0 and not w.r.open and not w.r.dead:
 				why = "The rope is as tight as it dares to go" if cranking.full else "Stuck: you pull with %d kg of force, it weighs %d kg" % [int(w.force / R.GRAV), int(w.load.m)]

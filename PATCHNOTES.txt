@@ -509,3 +509,26 @@ FIXED
 - A stone or log laid loosely on a beam or floor while building fell through it when
   the machine started
 - Short thick beams fell apart without splinters
+
+==============================================================================
+#37 - 2 January 2027 - Arms on gears and axles, and groaning wood
+==============================================================================
+NEW
+- Beams, logs, platforms, walls and stones can be fixed to gears, wheels and axles,
+  and turn with them. Start a beam or log on one and it is fixed by itself. While
+  you drag, it tells you that it will turn along
+- The Nail tool fixes a part to a gear, wheel or axle it touches. The Hinge tool lets
+  an axle turn freely in it again
+- A hinge near the rim of a gear makes a rod that is pushed and pulled as the gear
+  turns
+- A lock holds a gear still until its lever opens it
+- New ready-made machine: Whirling beams, four heavy arms on an axle. Hold F at the
+  small gear to turn them
+- Wood under tension groans, louder and louder until it snaps. Wood close to
+  breaking groans now and then even when it holds still
+CHANGED
+- Moving, turning or copying a gear or axle takes along what is fixed to it
+- The test while building warns you when a gear or axle is nailed to something that
+  stands still
+- The crank tells you when something is too heavy to turn
+- Show movement also shows what the crank turns when there is no rope

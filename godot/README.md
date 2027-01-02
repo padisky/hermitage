@@ -58,7 +58,8 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/scraps.gd`: corpses and loose parts that get cut, crushed and chopped in two. Names: limbs skull loose kinds stone living places. Pictures, with a window: `-- pics <folder> man goblin troll half blast`, add `grimy` for the grimy look, `heads` for a sheet of twelve broken heads each
 - `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
-- `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
+- `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire groan ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
+- `--headless --path godot --script res://tests/spokes.gd`: parts that turn with gears, wheels and axles. Names: arm axle mill kinds tools rod move jam tear. `-- make` writes "Whirling beams" again
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
@@ -70,6 +71,7 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 ## Good to know
 - What is under your feet: `floor_at()`, in solver.cpp and solver.gd alike. Boxes lift you half a metre by themselves, beams, logs and great stones a quarter, moving ones 15 cm. `aloft` means somebody stands on a thing: beams as high as his feet then let his legs pass
 - Wheels: a wheel is a gear part with `wheel = true`. For the solver it is a body with `disc > 0`, no boxes and one capsule, whose `cr` is half its thickness. It touches the ground with its round edge. Solver.cpp and solver.gd both know it.
+- What is fixed to a gear, wheel or axle is an ordinary nail link between the two. `riders()` in machine.gd is everything that turns as one with it, `jammed()` says that it is also nailed to something that stands still. `bearings()` leaves out what is nailed to the axle. `th` of a gear is only kept up to date when it has a crank or meshes, otherwise ask `theta()`.
 - Trees stop rolling and thrown things only through `_trees()` in game.gd: trunks become real bodies while something heavy moves near them.
 - The skeleton has `kind == "man"` and `bony == true`, so it moves and fights like a man. What is about flesh asks for `bony` first.
 - Goblins have `kind == "man"` and `gob == true`. Places for the hands are measured on a man and multiplied by `C.size`; wounds are worked out on a man of that size too (`strike_at()`). `job` is what their hands work at, and with `job.hang` they hang from it.
