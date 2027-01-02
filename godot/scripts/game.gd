@@ -263,7 +263,7 @@ func settle_one(p: Dictionary) -> F:
 func _outfit(f: F, outfit: String, armed := true) -> void:
 	var o: Dictionary = R.OUTFITS[outfit]
 	f.skill = clampf(randf_range(o.skill[0], o.skill[1]) * foe_skill, 0.0, 1.0)
-	f.str = randf_range(o.str[0], o.str[1])
+	f.str = randf_range(o.str[0], o.str[1]) * f.C.get("might", 1.0)
 	for s in R.SLOTS:
 		var q := randf()
 		for k in o.wear:

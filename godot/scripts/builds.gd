@@ -42,7 +42,7 @@ static func body(b: String) -> Dictionary:
 		var d: Array = c.parts[n]
 		if was.h.has(n):
 			d[2] = (d[2] as Vector3) * was.h[n]
-			d[3] *= was.size[n]
+			d[3] *= lerpf(1.0, was.size[n], .72 if b == "fat" else 1.0) # fat is light, and his clothes hang loose
 		c.M += d[3] * (2.0 if n in ["upperarm", "forearm", "thigh", "shin"] else 1.0)
 	c.sh.z = k.sh
 	c.leg.z = k.leg
@@ -53,7 +53,8 @@ static func body(b: String) -> Dictionary:
 	c.mid = was.mid # where the middle of a part is: a belly sticks out to the front
 	c.girth = was.girth # how much further the trunk reaches: front, back, side
 	c.flesh = was.flesh if b == "fat" else {} # m of fat under the skin
-	c.meat = was.h.duplicate() if b != "fat" else {} # how much more muscle
+	c.meat = was.flesh if b == "muscular" else {} # m of muscle more than others have
+	c.thin = .78 if b == "skinny" else 1.0
 	for n in ["blood", "fatal", "floor"]:
 		c[n] *= pow(c.M / F.MAN.M, .6)
 	c.D *= pow(c.M / F.MAN.M, .33)

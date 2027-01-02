@@ -375,7 +375,7 @@ func _process(dt: float) -> void:
 	_foe.visible = f != null
 	_foe_bar.visible = f != null
 	if f != null:
-		_foe.text = "%s: nothing but bone%s" % [f.title, " (destroyed)" if f.dead else " (crawling)" if f.crawl else ""] if f.bony else "%s: %.1f of %d litres of blood. Pain: %d of %d%s" % [f.title, maxf(0.0, f.blood), int(f.C.blood), int(f.pain), int(f.grit()), " (dead)" if f.dead else " (finished)" if f.crip else " (passed out)" if f.out > 0.0 else " (crawling)" if f.crawl else ""]
+		_foe.text = "%s: nothing but bone%s" % [f.title, " (destroyed)" if f.dead else " (crawling)" if f.crawl else ""] if f.bony else "%s: %.1f of %s litres of blood. Pain: %d of %d%s" % [f.title, maxf(0.0, f.blood), str(snappedf(f.C.blood, .1)).trim_suffix(".0"), int(f.pain), int(f.grit()), " (dead)" if f.dead else " (finished)" if f.crip else " (passed out)" if f.out > 0.0 else " (crawling)" if f.crawl else ""]
 		_foe_bar.value = (0.0 if f.dead else 1.0 - clampf(f.P.head.crk, 0.0, 1.0)) if f.bony else maxf(0.0, f.blood) / f.C.blood
 
 

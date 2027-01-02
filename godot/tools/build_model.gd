@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --headless --path godot --script res://tools/build_model.gd -- men.json men BodyTexture.png HeadTextures.png FatBodyTexture.png MuscularBodyTexture.png SkinnyBodyTexture.png
 
 const Mo := preload("res://scripts/models.gd")
+const Builds := preload("res://scripts/builds.gd")
 
 
 func _initialize() -> void:
@@ -16,6 +17,12 @@ func _initialize() -> void:
 		im.convert(Image.FORMAT_RGB8)
 		ims.append(im)
 		names.append(a[i].get_file().trim_suffix("BodyTexture.png").to_lower() if i > 3 else "")
+	for b in names:
+		if d.has(b + "_chest_bare"):
+			_collar(d[b + "_chest_bare"], ims[names.find(b)])
+	if d.has("chest_bare") and d.has("head_young"):
+		for b in Builds.KINDS:
+			_neck(d, d[(b + "_" if b != "" else "") + "chest_bare"], Builds.KINDS[b].heads)
 	var r := Resource.new()
 	for k in d:
 		var v := PackedVector3Array()
@@ -43,6 +50,66 @@ func _initialize() -> void:
 			r.set_meta("build_" + names[i], _measure(d, names[i] + "_"))
 	print("saved: ", ResourceSaver.save(r, "res://models/%s.res" % a[1], ResourceSaver.FLAG_COMPRESS), ", ", r.get_meta_list().size(), " pieces")
 	quit()
+
+
+## the skin at the collar has the rim of his white shirt on it: that becomes skin too
+func _collar(m: Dictionary, im: Image) -> void:
+	var size := Vector2(im.get_width(), im.get_height())
+	var todo := []
+	var tone := Vector3.ZERO
+	var n := 0
+	for i in range(0, m.i.size(), 3):
+		var q := PackedVector2Array()
+		for j in 3:
+			var a := int(m.i[i + j]) * 2
+			q.append(Vector2(m.t[a], m.t[a + 1]) * size)
+		var lo := Vector2i(int(minf(q[0].x, minf(q[1].x, q[2].x))), int(minf(q[0].y, minf(q[1].y, q[2].y))))
+		var hi := Vector2i(int(maxf(q[0].x, maxf(q[1].x, q[2].x))), int(maxf(q[0].y, maxf(q[1].y, q[2].y))))
+		for y in range(maxi(0, lo.y - 1), mini(int(size.y), hi.y + 2)):
+			for x in range(maxi(0, lo.x - 1), mini(int(size.x), hi.x + 2)):
+				if Geometry2D.point_is_inside_triangle(Vector2(x + .5, y + .5), q[0], q[1], q[2]) or hi.x - lo.x < 3:
+					var c := im.get_pixel(x, y)
+					if c.r - c.b > .34 * c.r:
+						tone += Vector3(c.r, c.g, c.b)
+						n += 1
+					else:
+						todo.append(Vector2i(x, y))
+	tone /= maxf(1.0, n)
+	for x in todo:
+		im.set_pixel(x.x, x.y, Color(tone.x, tone.y, tone.z))
+	print("collar: ", todo.size(), " of ", n + todo.size(), " points were linen")
+
+
+## head and body both have a neck. Where the two nearly touch, that of the body goes a little inside, or they flicker
+func _neck(d: Dictionary, m: Dictionary, heads: Array) -> void:
+	const AT := Vector3(.04, .36, 0) # the middle of the head, seen from the breast
+	var moved := 0
+	for i in range(0, m.v.size(), 3):
+		if m.v[i + 1] < .17:
+			continue
+		var out := Vector3(m.v[i], 0, m.v[i + 2])
+		var is_ := out.length()
+		out /= is_
+		var near := 9.0
+		for h in heads:
+			var q: Dictionary = d["head_" + h]
+			var o := Vector3(0, m.v[i + 1], 0) - AT
+			for j in range(0, q.i.size(), 3):
+				var c := []
+				for k in 3:
+					var a := int(q.i[j + k]) * 3
+					c.append(Vector3(q.v[a], q.v[a + 1], q.v[a + 2]))
+				if minf(c[0].y, minf(c[1].y, c[2].y)) > o.y or maxf(c[0].y, maxf(c[1].y, c[2].y)) < o.y:
+					continue
+				var x = Geometry3D.ray_intersects_triangle(o, out, c[0], c[1], c[2])
+				if x != null:
+					near = minf(near, (x - o).length())
+		if near < 9.0 and is_ > near - .005:
+			var to := lerpf(near - .005, is_, smoothstep(.007, .016, is_ - near))
+			m.v[i] = out.x * to
+			m.v[i + 2] = out.z * to
+			moved += 1
+	print("neck: ", moved, " points")
 
 
 ## how another body differs from the first one: its outline as in SHAPE, how much thicker (h) and heavier (size) each part is,

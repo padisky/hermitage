@@ -293,6 +293,17 @@ static func strike(part: String, w: Dictionary, m: float, v: float, z := 0.0, be
 	var k: float = w.get("tough", 1.0)
 	var edge: float = w.get("edge", 0.0)
 	var lay := thin_layers(part, z, w.get("at"), edge > 0.0) if k < 1.0 else layers(part, z, r0)
+	if w.has("more") and lay[-1].n != "Back of the neck": # what is between the skin of a fat or a muscular man and his bones
+		for q in lay:
+			if not q.bone and q.n != "Skin":
+				q.t *= w.thin
+		if w.more > 0.0:
+			if w.fat:
+				lay.insert(1, _l("Fat", w.more, 3e5, .02))
+			for q in lay:
+				if q.n == "Muscle" and not w.fat:
+					q.t += w.more
+			lay[-1].t += w.more
 	for q in lay:
 		if q.bone:
 			q.brk *= bone

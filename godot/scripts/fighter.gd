@@ -11,6 +11,7 @@ const Wi := preload("res://scripts/wield.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Bones := preload("res://scripts/bones.gd")
 const Goblin := preload("res://scripts/goblin.gd")
+const Builds := preload("res://scripts/builds.gd")
 const Pierce := preload("res://scripts/pierce.gd")
 const Scraps := preload("res://scripts/scraps.gd")
 const Skull := preload("res://scripts/skull.gd")
@@ -115,6 +116,7 @@ var C := MAN
 var P := {}
 var root := S.Root.new()
 var title := "The man"
+var build := "" ## which of the four bodies he has: see builds.gd
 var bony := false ## a skeleton: see bones.gd
 var gob := false ## a goblin: see goblin.gd
 var job := {} ## what a goblin is working at with its hands: at, along
@@ -280,6 +282,9 @@ func _init(game, k: String, mine := false) -> void:
 		gob = true
 		title = "The goblin"
 		C = Goblin.body()
+	elif k == "man" and not mine:
+		build = Builds.draw()
+		C = Builds.body(build)
 	blood = C.blood
 	tough = C.tough
 	hip_y = C.hip
@@ -332,8 +337,9 @@ func place(at: Vector3, yw: float) -> void:
 		b.part = p
 		b.root = root
 		b.damp = 2.2
-		b.ca = PackedVector3Array([-ax])
-		b.cb = PackedVector3Array([ax])
+		var c := _middle(p)
+		b.ca = PackedVector3Array([c - ax])
+		b.cb = PackedVector3Array([c + ax])
 		b.cr = PackedFloat32Array([r])
 		if gob and n == "head": # its neck comes from behind
 			b.ca.append(Vector3(-.125, -.12, 0))
@@ -349,6 +355,11 @@ func place(at: Vector3, yw: float) -> void:
 		sim.add(b)
 		root.parts.append(b)
 	sim.roots.append(root)
+
+
+## the middle of a part is not always where its bone is: a belly sticks out to the front
+func _middle(p: Part) -> Vector3:
+	return C.mid.get(R.base(p.n), Vector3.ZERO) if build != "" else Vector3.ZERO
 
 
 func remove() -> void:
@@ -1070,7 +1081,7 @@ func dress(slot: String, k: String) -> void:
 		var p: Part = P[n]
 		if p.loose or p.gone:
 			continue
-		var m := Mo.armour(slot, k, n)
+		var m := Mo.armour(slot, k, n, build)
 		p.node.add_child(m)
 		nodes.append(m)
 	if slot == "head":
@@ -1237,7 +1248,8 @@ func _armour_at(p: Part, l: Vector3, w: Dictionary) -> Dictionary:
 		if not R.SLOTS[s].has(p.n):
 			continue
 		var q: Dictionary = worn[s]
-		var c := R.covers(s, q.kind, p.n, l)
+		# where armour opens was measured on the first body
+		var c := R.covers(s, q.kind, p.n, l if build == "" else (l - _middle(p)) * (MAN.parts[R.base(p.n)][2] as Vector3) / p.h)
 		if c == "":
 			continue
 		var torn := false
@@ -1265,6 +1277,13 @@ func strike_at(p: Part, pt: Vector3, w0: Dictionary, m: float, v: float, z: floa
 			if p.n == "head": # its neck does not come from below but from behind
 				at = Vector3(l.x, l.y * 1.4, l.z)
 			z /= C.size
+		elif build != "":
+			var b := R.base(p.n)
+			z /= minf(1.0, p.h.z / MAN.parts[b][2].z)
+			if b != "head":
+				w.fat = build == "fat"
+				w.thin = C.thin
+				w.more = (C.flesh if w.fat else C.meat).get(b, 0.0)
 		if not w.sharp > .3 and l.y > -.05 and p.n == "head":
 			at.x = 0.0
 		w.at = at
@@ -2060,9 +2079,10 @@ var arm_az := {} ## where round the body the pose last had each hand
 
 
 ## how far the trunk reaches from the spine in this direction
-static func _girth(a: float, pad: float) -> float:
-	var x := cos(a) / ((.205 if cos(a) > 0.0 else .035) + pad)
-	var z := sin(a) / (.17 + pad)
+func _girth(a: float, pad: float) -> float:
+	var more: Vector3 = C.girth if build != "" else Vector3.ZERO
+	var x := cos(a) / ((.205 + more.x if cos(a) > 0.0 else .035 + more.y) + pad)
+	var z := sin(a) / (.17 + more.z + pad)
 	return 1.0 / sqrt(x * x + z * z)
 
 
@@ -3282,8 +3302,8 @@ func _build() -> void:
 	var shirt := Mo.mat(dye, "cloth")
 	var hose := Color.hex((0x2b2620 if me else pick.call([0x322c25, 0x282a2c, 0x3b3022])) << 8 | 255)
 	var boot := Mo.mat(0x35271c, "cloth")
-	# a man is put together: one of six heads, hair, a beard, how dark he is, his clothes
-	var head: String = "scarred" if me else pick.call(Mo.HEADS)
+	# a man is put together: one of four bodies, a head that fits it, hair, a beard, how dark he is, his clothes
+	var head: String = "scarred" if me else pick.call(Builds.KINDS[build].heads)
 	var hair := Mo.mat(0x1f1813 if me else pick.call([0x6d675e, 0x8a857c, 0x55504a] if head == "old" else [0x241c16, 0x4a3522, 0x141110, 0x5b4027, 0x6b3a1c]), "cloth")
 	var tan_ := Color.WHITE
 	var flesh := Color.WHITE
@@ -3301,7 +3321,7 @@ func _build() -> void:
 		p.node = Node3D.new()
 		g.world.add_child(p.node)
 		var b := R.base(n)
-		var k := Mo.shape(n)
+		var k := Mo.shape(n, build)
 		if troll:
 			_shape(p, Mo.troll(TROLL_HEAD if b == "head" else n), skin)
 			if b == "belly":
@@ -3316,16 +3336,23 @@ func _build() -> void:
 				ft.set_meta("skin", true)
 			continue
 		for end in ["", "_bare"] if b != "head" else []:
-			if Mo.has_man(n + end):
+			if Mo.has_man(n + end, build):
 				var cloth: Color = hose if p.leg else flesh if b == "forearm" and not sleeves else Color.hex(dye << 8 | 255)
-				_shape(p, Mo.man(n + end), Mo.man_skin(end, flesh if end else cloth))
+				_shape(p, Mo.man(n + end, build), Mo.man_skin(end, flesh if end else cloth, build))
 				p.node.get_child(-1).set_meta("skin", true)
 		var gr := func(a: float, z: float, d: float, m: Material, rows := 9): _shape(p, Mo.loft(Mo.grow(Mo.slice(k, a, z), d), 20, rows), Mo.both(m))
 		match b:
 			"belly":
-				_shape(p, Mo.loft([[-.31, .185, .256, .008], [-.2, .168, .238, .01]] + Mo.grow(Mo.slice(k, -.1, .03), .014) + [[.05, .1, .14, .01]], 20), Mo.both(shirt))
+				# the hem hangs from his hips, however wide they are
+				var s0: Array = Mo.slice(Mo.SHAPE.belly, -.1, -.1)[0]
+				var s1: Array = Mo.slice(k, -.1, -.1)[0]
+				var w := [s1[1] - s0[1], s1[2] - s0[2], s1[3] - s0[3]]
+				var b0: Array = Mo.slice(Mo.SHAPE.belly, -.016, -.016)[0]
+				var b1: Array = Mo.slice(k, -.016, -.016)[0]
+				var r: Vector3 = p.h / MAN.parts.belly[2]
+				_shape(p, Mo.loft([[-.31, .185 + w[0], .256 + w[1], .008 + w[2]], [-.2, .168 + w[0], .238 + w[1], .01 + w[2]]] + Mo.grow(Mo.slice(k, -.1, .03), .014) + [[.05, .1 * r.x, .14 * r.z, .01 + w[2]]], 20), Mo.both(shirt))
 				_shape(p, Mo.loft(Mo.grow(Mo.slice(k, -.045, .015), .019), 20, 5), Mo.both(boot))
-				_shape(p, Mo.box(.016, .05, .045), Mo.mat(0x6e5a2c, "metal"), Vector3(.164, -.016, 0))
+				_shape(p, Mo.box(.016, .05, .045), Mo.mat(0x6e5a2c, "metal"), Vector3(.164 + b1[1] + b1[3] - b0[1] - b0[3], -.016, 0))
 			"chest":
 				if me:
 					_shape(p, Mo.loft([[-.3, .18, .26, -.045]] + Mo.slice(k, -.1, .245).map(func(q): return [q[0], q[1] - .002, q[2] + .014, q[3] - .034]), 26, 14), Mo.both(Mo.mat(0x211d1b, "cloth")))
@@ -3344,7 +3371,7 @@ func _build() -> void:
 				p.foot.position = Vector3(0, -.203, 0)
 				p.node.add_child(p.foot)
 				if barefoot:
-					var bare := Mo.add(p.foot, Mo.man("foot%s_bare" % n.right(2)), Mo.man_skin("_bare", flesh))
+					var bare := Mo.add(p.foot, Mo.man("foot%s_bare" % n.right(2), build), Mo.man_skin("_bare", flesh, build))
 					bare.set_meta("shape", true)
 					bare.set_meta("skin", true)
 					continue
@@ -3459,6 +3486,8 @@ func _insides() -> void:
 		var p: Part = P[n]
 		var b := R.base(n)
 		var k: Vector3 = p.h / MAN.parts[b][2]
+		if build != "": # fat and muscle lie round the same bones
+			k = Vector3(minf(1.0, k.x), 1.0, minf(1.0, k.z))
 		var t: float = 1.0 if kind == "man" else 3.4
 		var size := (k.x + k.z) * .5
 		match b:

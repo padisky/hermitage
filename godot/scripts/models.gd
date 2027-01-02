@@ -1970,7 +1970,9 @@ static func armour(slot: String, kind: String, part_: String, build := "") -> No
 	match slot:
 		"head":
 			if p:
-				add(g, loft([[-.165, .128, .108, .006], [-.1, .132, .11, .01], [0, .134, .108, .006], [.09, .128, .102, 0], [.135, .112, .09, 0], [.158, .07, .055, 0], [.165, 0, 0, 0]], 20, 20), m)
+				# the fat head has a neck like a bull
+				var low := [[-.165, .157, .136, -.018], [-.1, .163, .136, -.02], [-.04, .156, .124, -.014]] if build == "fat" else [[-.165, .128, .108, .006], [-.1, .132, .11, .01]]
+				add(g, loft(low + [[0, .147, .116, -.007] if build == "fat" else [0, .134, .108, .006], [.09, .128, .102, 0], [.135, .112, .09, 0], [.158, .07, .055, 0], [.165, 0, 0, 0]], 20, 20), m)
 				var dark := mat(0x050505, "flat")
 				for s in [-1, 1]:
 					add(g, box(.02, .012, .062), dark, Vector3(.128, .02, s * .042), Vector3(0, -s * .32, 0))
@@ -1978,15 +1980,16 @@ static func armour(slot: String, kind: String, part_: String, build := "") -> No
 						add(g, box(.02, .006, .006), dark, Vector3(.13, -.05 - (i / 2) * .022, s * (.03 + (i % 2) * .022)), Vector3(0, -s * .3, 0))
 				add(g, box(.012, .2, .018), mat(0x6d5a2e, "metal"), Vector3(.142, -.03, 0))
 			elif kind == "chain":
-				add(g, loft([[-.2, .15, .17, -.02], [-.15, .1, .11, -.02], [-.12, .098, .092, -.012]], 20, 8), m)
+				var fat := build == "fat"
+				add(g, loft([[-.2, .16, .2, -.02], [-.15, .13, .136, -.025], [-.12, .125, .13, -.02]] if fat else [[-.2, .15, .17, -.02], [-.15, .1, .11, -.02], [-.12, .098, .092, -.012]], 20, 8), m)
 				add(g, loft(grow(slice(k, .062, .153), .02), 20, 10), m)
-				add(g, loft([[-.12, .06, .092, -.05], [-.02, .06, .1, -.055], [.07, .07, .1, -.05]], 20, 8), m)
+				add(g, loft([[-.13, .11, .13, -.055], [-.08, .113, .132, -.06], [-.03, .1, .116, -.062], [.07, .084, .106, -.052]] if fat else [[-.12, .078, .098, -.056], [-.06, .08, .1, -.057], [-.02, .076, .11, -.057], [.07, .082, .106, -.052]], 20, 10), m)
 			else:
 				sh.call(.056, .153, .032, m, 10)
 				sh.call(.05, .07, .037, trim, 3)
 		"chest":
 			if n == "chest":
-				sh.call(-.2 if p else -.235, .262 if p else .265, d, m, 18)
+				sh.call(-.2 if p else -.235 if build != "fat" else -.27, .262 if p else .265, d, m, 18)
 				sh.call(-.2, -.17, d + .008, trim, 3)
 				if p:
 					sh.call(.24, .264, d + .006, trim, 3)
@@ -1996,7 +1999,7 @@ static func armour(slot: String, kind: String, part_: String, build := "") -> No
 						var y := .075 - i * .062
 						add(g, loft([at.call(y - .075, .03 + i * .006), at.call(y - .03, .036 + i * .006), at.call(y, .026 + i * .004)], 20, 5), trim if i % 2 else m)
 				else:
-					add(g, loft([at.call(-.3, .066), at.call(-.19, .05), at.call(-.08, .032), at.call(.02, .024), at.call(.1, .018)], 20, 10), m)
+					add(g, loft([at.call(-.3, .066), at.call(-.19, .05), at.call(-.08, .032), at.call(.02, .024), at.call(.1, .018 if build != "fat" else .03)], 20, 10), m)
 					add(g, loft([at.call(-.035, .034), at.call(-.01, .038), at.call(.015, .03)], 18, 4), trim)
 			elif n == "upperarm":
 				if p:

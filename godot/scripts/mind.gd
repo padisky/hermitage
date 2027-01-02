@@ -319,7 +319,7 @@ static func _go(f: F, g, to: Vector3, speed: float, dt: float) -> Vector3:
 	var d := (w - f.pos()) * Vector3(1, 0, 1)
 	_turn(f, d, 6.0, dt)
 	f.look = f.fwd()
-	var slow := (1.0 - .45 * f.hurt) * (1.0 - f.limpy) * f.weak
+	var slow: float = (1.0 - .45 * f.hurt) * (1.0 - f.limpy) * f.weak * f.C.get("fast", 1.0)
 	var go := Brain._route(f, d.normalized() * speed * slow, dt)
 	# not into the trees
 	for t in g.land.around(f.pos()):

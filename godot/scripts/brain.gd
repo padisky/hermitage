@@ -156,7 +156,7 @@ static func _man(f: F, you: F, dt: float, d: Vector3, dist: float, all: Array) -
 			go *= .6
 	var tp = you.P.get(b.get("spot", "chest"))
 	f.aim = tp.tf.origin if tp and not tp.gone and not tp.loose else you.P.belly.tf.origin
-	var slow := (1.0 - .28 * minf(1.0, f.worn_kg() / (38.0 * f.str))) * (1.0 - .45 * f.hurt) * (1.0 - f.limpy) * f.weak
+	var slow: float = (1.0 - .28 * minf(1.0, f.worn_kg() / (38.0 * f.str))) * (1.0 - .45 * f.hurt) * (1.0 - f.limpy) * f.weak * f.C.get("fast", 1.0)
 	var push := Vector3.ZERO
 	for o in all:
 		if o != f and o.on and not o.rag:
