@@ -1,6 +1,6 @@
 extends SceneTree
 ## Wood bends before it breaks, springs back, and shoots.
-## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone]
+## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [ballista] [catapult]
 ## Pictures, with a window: -- pics <folder> [names]
 
 const S := preload("res://scripts/solver.gd")
@@ -72,7 +72,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone"]:
+	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "ballista", "catapult"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -252,17 +252,133 @@ func _stone() -> void:
 	ok("a hole in it, and the rest stays where it is", f.size() == 1 and f[0].p.has("gone") and fast < 4.0, "%d pieces, %.1f m/s" % [f.size(), fast])
 
 
+## winds the winch of a ready-made machine as far as it goes, like a player who holds F
+func draw(n := "") -> void:
+	if n:
+		g.stop()
+		g.ed.load_ready(n)
+		g.play()
+		g.slow_on = false
+		g.my_end = 999.0
+		ticks(60)
+	var w: M.Live = g.mach.live.values().filter(func(l): return l.p.k == "winch")[0]
+	g.me.place(Vector3(w.p.a[0] - .9, 0, .9), 0.0)
+	g.crank_start()
+	var full := 0
+	for i in 800:
+		ticks(1)
+		full = full + 1 if g.cranking.is_empty() or g.cranking.get("full") or g.cranking.still > .7 else 0
+		if full > 20:
+			break
+	g.crank_stop()
+	ticks(20)
+
+
+## both draw, hold, shoot, stay whole and can be drawn again
+func _shooter(n: String, least: float, far: float) -> void:
+	draw(n)
+	var bow: M.Live = g.mach.live.values().filter(func(l): return l.p.get("flex", 0) == 300)[0]
+	var held := M.load_of(bow)
+	ok("%s is drawn and holds" % n, held > .5 and held < .9 and M.Flex.crook(bow) > .2, "load %.2f, bent by %.2f m" % [held, M.Flex.crook(bow)])
+	var s: S.Body = g.mach.live.values().filter(func(l): return l.p.k == "stone" or l.p.get("sharp", 0) == 90)[0].body
+	var x0 := s.p.x
+	g.trip(g.mach.live.values().filter(func(l): return l.p.k == "lever")[0])
+	var fast := 0.0
+	var to := 0.0
+	for i in 240:
+		ticks(1)
+		fast = maxf(fast, s.v.length())
+		if to == 0.0 and i > 15 and s.p.y < .3:
+			to = s.p.x
+	ok("it shoots", fast > least and to - x0 > far, "%.0f kg at %.1f m/s, %.1f m far, %.0f J" % [s.m, fast, to - x0, .5 * s.m * fast * fast])
+	ok("the wood stays whole", g.mach.live.values().has(bow) and bow.segs.size() > 2)
+	draw()
+	ok("and can be drawn again", absf(M.load_of(bow) - held) < .12, "load %.2f" % M.load_of(bow))
+
+
+func _ballista() -> void:
+	_shooter("Ballista", 14.0, 7.0)
+
+
+func _catapult() -> void:
+	_shooter("Catapult", 10.0, 8.0)
+
+
 # ---------------------------------------------------------------- pictures
 
-func shot(to: String, eye: Vector3, at: Vector3) -> void:
-	g.cam.global_position = eye
-	g.cam.look_at(at)
-	g.set_process(false)
-	g.frame(1.0)
-	for i in 4:
+var dir := ""
+var eye := Vector3.ZERO
+var at_ := Vector3.ZERO
+
+
+func shot(n: String) -> void:
+	g.set_process(true)
+	await process_frame
+	await process_frame
+	for i in 3:
 		await process_frame
-	root.get_texture().get_image().save_png(to)
+		g.set_process(false)
+		g.cam.global_position = eye
+		g.cam.look_at(at_)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(dir + "/" + n + ".png")
 
 
-func _pics(_dir: String, _names: Array) -> void:
-	pass
+func see(from: Vector3, to: Vector3) -> void:
+	eye = from
+	at_ = to
+
+
+func _pics(to: String, names: Array) -> void:
+	dir = to
+	for n in names if names.size() else ["beam", "plank", "snap", "post", "ballista", "catapult", "floor"]:
+		match n:
+			"beam":
+				start(TWO + "," + beam(16), NAIL)
+				ticks(90)
+				press(live(), 9000.0, 130)
+				see(Vector3(.5, 2.2, 6.0), Vector3(0, 1.7, 0))
+			"plank":
+				start(TWO + "," + '{"id":9,"k":"beam","mat":"Pine","t":6,"t2":40,"flex":200,"a":[-3.3,2.03,0],"b":[3.3,2.03,0],"dug":false}', NAIL)
+				g.me.root.p = Vector3(0, 0, 0)
+				g.me.y = 2.1
+				ticks(160)
+				see(Vector3(-2, 2.4, 6.0), Vector3(0, 1.9, 0))
+			"snap":
+				start(TWO + "," + beam(12), NAIL)
+				ticks(90)
+				stone(1500.0, Vector3(0, 2.75, 0))
+				var k := 0
+				while live() and k < 200:
+					ticks(1)
+					k += 1
+				see(Vector3(.5, 2.0, 6.0), Vector3(0, 1.3, 0))
+				await shot("snap_0")
+				ticks(14)
+				await shot("snap_1")
+				ticks(150)
+			"post":
+				start('{"id":9,"k":"beam","mat":"Oak","t":14,"flex":200,"a":[0,0,0],"b":[0,4.4,0],"dug":true,"dig":true}')
+				ticks(60)
+				var top: S.Body = live().segs[-1]
+				for i in 150:
+					g.sim.vpush(top, Vector3(0, top.bl * .5, 0), Vector3(3200.0 * DT * minf(1.0, i / 90.0), 0, 0))
+					ticks(1)
+				see(Vector3(1.0, 2.2, 7.0), Vector3(.8, 2.0, 0))
+			"ballista", "catapult":
+				draw(n.capitalize())
+				see(Vector3(.8, 3.6, 4.6) if n == "ballista" else Vector3(-2.6, 2.2, 6.0), Vector3(-.8, 1.0, 0) if n == "ballista" else Vector3(-2.6, 1.5, 0))
+				await shot(n + "_drawn")
+				if n == "ballista":
+					see(Vector3(4.2, 2.6, 2.6), Vector3(-.3, 1.1, 0))
+					await shot("ballista_front")
+				g.trip(g.mach.live.values().filter(func(l): return l.p.k == "lever")[0])
+				ticks(7 if n == "ballista" else 16)
+				see(Vector3(.8, 3.6, 4.6) if n == "ballista" else Vector3(-2.6, 2.2, 6.0), Vector3(-.8, 1.0, 0) if n == "ballista" else Vector3(-2.6, 1.5, 0))
+			"floor":
+				start('{"id":1,"k":"wall","mat":"Oak","a":[-2,0,-1.2],"b":[-2,0,1.2],"h":2.0,"th":0.3,"dug":true},{"id":2,"k":"wall","mat":"Oak","a":[2,0,-1.2],"b":[2,0,1.2],"h":2.0,"th":0.3,"dug":true},{"id":9,"k":"platform","mat":"Oak","th":0.1,"flex":300,"a":[-2.2,2.1,-1],"b":[2.2,2.1,1],"dug":false}',
+					'{"k":"nail","p":9,"q":1,"at":[-2,2.0,0],"col":"none"},{"k":"nail","p":9,"q":2,"at":[2,2.0,0],"col":"none"}')
+				stone(900.0, Vector3(0, 2.8, 0))
+				ticks(160)
+				see(Vector3(1.5, 2.5, 5.0), Vector3(0, 1.9, 0))
+		await shot(n)
