@@ -40,7 +40,7 @@ const HINT := {
 const FIELD := {
 	face = ["Faces (R turns it)", ["auto", "side", "front", "flat"]], mat = ["Material", ["Pine", "Oak", "Ironwood", "Iron", "Stone"]], kind = ["Kind", ["Rope", "Chain"]],
 	col = ["Opens with", ["none", "red", "blue", "yellow"]], turn = ["Turns around", ["auto", "x", "y", "z"]],
-	depth = ["Depth", .6, 7.0, .2], t = ["Thickness", 4, 70, 2], t2 = ["Width", 4, 200, 2], sharp = ["Point", 0, 100, 5], size = ["Size", 20, 160, 5], teeth = ["Teeth", 8, 60, 2], slack = ["Slack", 0, 60, 5],
+	depth = ["Depth", .6, 7.0, .2], t = ["Thickness", 4, 70, 2], t2 = ["Width", 4, 200, 2], sharp = ["Point", 0, 100, 5], flex = ["Flexibility", 0, 400, 10], size = ["Size", 20, 160, 5], teeth = ["Teeth", 8, 60, 2], slack = ["Slack", 0, 60, 5],
 	th = ["Thickness", .06, .6, .02], h = ["Height", .2, 6.0, .2], w = ["Width", .6, 4.0, .2], power = ["Strength", .5, 20.0, .5], rest = ["Relaxed length", 20, 150, 5],
 	legs = ["Stand it on four posts"], mid = ["Add posts in the middle too"], dig = ["Dig into the ground"], crank = ["Hand crank (you turn it)"], smooth = ["Smooth disc, no teeth"],
 	over = ["Sticks out past the beams", 0.0, 1.0, .05],
@@ -58,8 +58,8 @@ var g
 var tool := "select"
 var opt := {
 	select = {}, resize = {}, rotate = {}, hang = {}, pulley = {}, erase = {},
-	beam = {mat = "Oak", t = 24, t2 = 24, dig = true}, log = {mat = "Oak", t = 40, sharp = 85, dig = false}, stone = {size = 80},
-	platform = {mat = "Oak", th = .16, h = 2.4, legs = true, mid = false}, wall = {mat = "Oak", th = .2, h = 2.4, dig = true}, stairs = {mat = "Oak", h = 2.4, w = 1.4},
+	beam = {mat = "Oak", t = 24, t2 = 24, flex = 100, dig = true}, log = {mat = "Oak", t = 40, flex = 100, sharp = 85, dig = false}, stone = {size = 80},
+	platform = {mat = "Oak", th = .16, flex = 100, h = 2.4, legs = true, mid = false}, wall = {mat = "Oak", th = .2, h = 2.4, dig = true}, stairs = {mat = "Oak", h = 2.4, w = 1.4},
 	winch = {power = 5}, rope = {kind = "Rope", slack = 0, col = "none"}, gear = {mat = "Oak", teeth = 24, face = "auto", crank = false, smooth = false}, wheel = {mat = "Oak", rad = .45, wide = .14, face = "auto", crank = false, back = false}, axle = {mat = "Oak", t = 10, over = .35}, spring = {power = 3, rest = 50, col = "none"},
 	nail = {col = "none"}, hinge = {turn = "auto"}, lock = {col = "red"}, pit = {depth = 3.0}, lever = {col = "red"}, plate = {col = "blue"},
 }
@@ -455,6 +455,8 @@ func panel() -> void:
 					o[k] = false
 			if kind == "beam":
 				o.t2 = a[1].t
+			if o.has("flex"):
+				o.flex = 100
 			if kind in ["wall", "platform"]:
 				o.th = M.thick(a[1])
 			o.merge(a[1], true)
@@ -463,7 +465,7 @@ func panel() -> void:
 			if kind == "platform":
 				o.h = a[1].a[1]
 		for k in opt.get(kind, {}):
-			if not (chosen and k == "over"):
+			if not (chosen and k == "over") and not (k == "flex" and not o.mat in M.Flex.WOODS): # only wood bends
 				_field(kind, k, o)
 	if chosen:
 		_opts.add_child(Ui.side_by_side([Ui.button("Copy", copy_sel), Ui.button("Delete", delete)] if sel > 0 else [Ui.button("Delete", delete)]))
@@ -476,6 +478,15 @@ func words(kind: String, k: String, v: float) -> String:
 		"depth", "h", "w": return "%.1f m" % v
 		"th", "rad", "wide", "over": return "%d cm" % roundi(v * 100.0)
 		"t", "t2", "size": return "%d cm" % int(v)
+		"flex":
+			if v <= 0.0:
+				return "stiff, it only breaks"
+			if sel <= 0:
+				return "%d%%" % int(v)
+			var p: Dictionary = _about()[1].duplicate()
+			p.flex = v
+			var s := M.Flex.sag(p)
+			return "%d%%, gives %d cm" % [int(v), roundi(s * 100.0)] if s >= M.Flex.LEAST else "%d%%, hardly gives" % int(v)
 		"sharp": return "blunt end" if v < 20 else "rough-hewn" if v < 55 else "sharp" if v < 85 else "needle"
 		"slack": return "%d%%" % int(v)
 		"rest": return "%d%% of drawn" % int(v)
