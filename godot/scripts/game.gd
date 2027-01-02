@@ -2678,7 +2678,7 @@ func _groan(dt: float) -> void:
 		if not l.has(x):
 			sfx.hush(x, .35 if mach.live.get(int(x.p.id)) == x else .05) # it has snapped: the crack is louder
 	for x in l:
-		sfx.groan(x, "tension", lerpf(.25, 1.15, clampf((x.felt - .45) / .5, 0.0, 1.0)), clampf(1.2 - M.Flex.thin(x.p) * 1.3, .75, 1.1) * randf_range(.95, 1.05), x.body.p)
+		sfx.groan(x, "tension", lerpf(.25, 1.15, clampf((x.felt - .45) / .5, 0.0, 1.0)), M.Flex.tone(x.p) * randf_range(.96, 1.04), x.body.p)
 
 
 # ---------------------------------------------------------------- camera and keys

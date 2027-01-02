@@ -149,6 +149,7 @@ func _groan() -> void:
 	var kg := 150.0
 	var wait := 0
 	var heard := []
+	var high := 0.0
 	var still := true
 	while live() and kg < 4000.0:
 		if M.load_of(l) < .65 or wait > 240:
@@ -163,8 +164,15 @@ func _groan() -> void:
 			still = p == null
 		if p and live():
 			heard.append([M.load_of(l), p.volume_db])
+			high = p.pitch_scale
 	ok("bent wood groans before it snaps", heard.size() > 30 and heard[0][0] < .7 and heard[-1][0] > .9 and not live(), "from load %.2f and %.0f dB to %.2f and %.0f dB" % (heard[0] + heard[-1]) if heard else "never")
 	ok("and is silent while it holds still", still)
+	var tones := {}
+	for x in [[6, 1.5], [14, 4.0], [24, 4.0], [24, 8.0], [60, 8.0]]:
+		tones["%d cm, %.1f m" % x] = snappedf(M.Flex.tone({k = "beam", mat = "Oak", t = x[0], a = [0, 0, 0], b = [x[1], 0, 0]}), .01)
+	tones["floor 3 x 4 m"] = snappedf(M.Flex.tone({k = "platform", mat = "Oak", th = .16, a = [0, 2, 0], b = [4, 2, 3]}), .01)
+	var v: Array = tones.values()
+	ok("thick and long wood groans deeper", v[0] > v[1] and v[1] > v[2] and v[2] > v[3] and v[3] > v[4] and absf(high / M.Flex.tone(l.p) - 1.0) < .05, "%s, heard %.2f" % [tones, high])
 	ticks(30)
 	ok("the groan ends when it breaks", not g.sfx.groaning().has(l))
 

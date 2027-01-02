@@ -534,3 +534,10 @@ CHANGED
   stands still
 - The crank tells you when something is too heavy to turn
 - Show movement also shows what the crank turns when there is no rope
+
+==============================================================================
+#38 - 2 January 2027 - Big wood groans deeper
+==============================================================================
+CHANGED
+- How deep wood groans now depends on its size, both thickness and length. A thin
+  short beam creaks high, a thick long one groans deep

@@ -36,6 +36,19 @@ static func can(p: Dictionary) -> bool:
 	return p.k in ["beam", "log", "platform"] and p.get("mat", "") in WOODS and not p.has("gone") and not p.get("camp", false) and p.get("flex", 100) > 0
 
 
+## How high it groans: 1 is a beam of 20 cm and 4 m. Thick and long is deep, thin and short is high
+static func tone(p: Dictionary) -> float:
+	var t := thin(p)
+	var wide := 0.0
+	if p.k == "platform":
+		var h: Vector3 = p.half if p.has("half") else M.shape(p).h[0]
+		wide = 2.0 * minf(h.x, h.z)
+	else:
+		wide = maxf(p.t, p.get("t2", p.t)) / 100.0
+	var thick := sqrt(t * minf(wide, t * 4.0)) # a broad floor is deeper than a beam as thin as its boards
+	return clampf(pow(.2 / thick, .45) * pow(4.0 / maxf(.3, length_of(p)), .3), .55, 1.6)
+
+
 ## how far (m) it gives before it breaks: in the middle between two supports, or at the top of a post
 static func sag(p: Dictionary) -> float:
 	return 2.0 * strain(p) / thin(p) * pow(length_of(p), 2) / (3.0 if p.get("dug", false) else 12.0) if can(p) else 0.0
