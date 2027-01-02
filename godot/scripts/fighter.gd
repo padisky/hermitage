@@ -1775,6 +1775,9 @@ static func point_at(a: S.Body, pt: Vector3, n: Vector3, least: float) -> Dictio
 		u[e.ax] = e.sg
 		var l := a.to_l(pt)
 		var length: float = a.bh[0][e.ax] if a.bo.size() > 0 else absf(a.ca[0][e.ax]) + a.cr[0]
+		if a.sub: # only the piece at the end of something that bends has the point
+			length = Ma.Flex.length_of(a.pt) * .5
+			l += a.off
 		if l[e.ax] * e.sg > length - maxf(.12, Ma.part_r(a.pt) * 1.3) and (a.q * u).dot(n) > least:
 			return e
 	return {}

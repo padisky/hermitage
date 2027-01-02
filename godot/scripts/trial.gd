@@ -31,6 +31,7 @@ func start(plan: String, movie := false) -> void:
 	_m = M.new()
 	_m.from_text(plan)
 	_s = S.new()
+	_m.limber = movie # the loads are worked out on stiff wood, the movement on wood that bends
 	_m.compile(_s)
 	_movie = movie
 	_i = 0
@@ -157,7 +158,7 @@ func _note(to: Dictionary) -> void:
 				to[id] = PackedVector3Array()
 			var at := b.p
 			if l.p.has("b") and not M.flat(l.p) and b.ca.size() > 0:
-				at = b.to_w(b.cb[0])
+				at = b.to_w(b.cb[0]) if l.segs.is_empty() else l.segs[-1].to_w(l.segs[-1].cb[0])
 			to[id].append(at)
 
 
@@ -213,5 +214,6 @@ func _film() -> void:
 		if _broke > 0:
 			said += " %d %s." % [_broke, "things break" if _broke > 1 else "thing breaks"]
 		return
+	M.Flex.step(_m, 1.0 / 60.0)
 	_s.simulate(1.0 / 60.0)
 	_i += 1

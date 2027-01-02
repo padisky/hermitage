@@ -37,17 +37,25 @@ class Spot:
 	var i := 0
 	var sd := randf()
 
+	## the piece of wood it sits in. What bends has several
+	func body() -> S.Body:
+		return M.spot(t.l, l)[0]
+
+	func now() -> Vector3:
+		var q := M.spot(t.l, l)
+		return q[0].to_w(q[1])
+
 
 class Thing:
 	var l: M.Live
-	var b: S.Body
+	var b: S.Body:
+		get:
+			return l.body
 	var id := 0
 	var slow := 1.0
 	var spots: Array[Spot] = []
 	var hot := false ## burns, or has burnt
-	var sig := 0.0
-	var kg := 0.0
-	var ii := Vector3.ZERO
+	var was := {} ## body: how strong and heavy it was before the fire: [bsig, m, ii]
 	var hold := {} ## joint: what it held before the fire
 	var skins := [] ## what draws the black and the glow
 	var weak_t := 0.0
@@ -171,18 +179,16 @@ func made(l: M.Live) -> void:
 		return
 	var t := Thing.new()
 	t.l = l
-	t.b = l.body
 	t.id = int(l.p.id)
 	t.slow = SLOW.get(l.p.get("mat", "Oak"), 1.0)
-	t.sig = l.body.bsig
-	t.kg = l.body.m
-	t.ii = l.body.ii
+	for b in M.solids(l):
+		t.was[b] = [b.bsig, b.m, b.ii]
 	for x in spots_of(l):
 		var s := Spot.new()
 		s.t = t
 		s.l = x[0]
 		s.r = x[1]
-		s.w = l.body.to_w(x[0])
+		s.w = s.now()
 		s.i = t.spots.size()
 		t.spots.append(s)
 	things[t.id] = t
@@ -261,11 +267,12 @@ func torch_it(id: int, at := Vector3.INF) -> void:
 func _under(w: Vector3) -> bool:
 	for l in g.mach.live.values():
 		if l.p.k == "platform" and l.body and l.body.p.y > w.y + .15:
-			var q: Vector3 = l.body.to_l(w)
-			for i in l.body.bo.size():
-				var h: Vector3 = l.body.bh[i]
-				if absf(q.x - l.body.bo[i].x) < h.x and absf(q.z - l.body.bo[i].z) < h.z:
-					return true
+			for b in M.solids(l):
+				var q: Vector3 = b.to_l(w)
+				for i in b.bo.size():
+					var h: Vector3 = b.bh[i]
+					if absf(q.x - b.bo[i].x) < h.x and absf(q.z - b.bo[i].z) < h.z:
+						return true
 	return false
 
 
@@ -297,7 +304,7 @@ func _neighbours(s: Spot) -> void:
 	s.roof = _under(s.w)
 	var u := up()
 	for t: Thing in things.values():
-		if t.b.p.distance_to(s.w) > t.b.br + FAR:
+		if t.b.p.distance_to(s.w) > M.span(t.l) + FAR:
 			continue
 		for o in t.spots:
 			if o == s or o.left <= 0.0:
@@ -316,13 +323,13 @@ func _neighbours(s: Spot) -> void:
 func warm(at: Vector3, much: float, dt: float, high := .8, but: S.Body = null) -> void:
 	var u := up()
 	for t: Thing in things.values():
-		if t.b == but or t.b.p.distance_to(at) > t.b.br + 1.1:
+		if t.b == but or t.b.p.distance_to(at) > M.span(t.l) + 1.1:
 			continue
 		for s in t.spots:
 			if s.on or s.left <= 0.0:
 				continue
 			# a flame that licks along a big piece heats the nearest place on it
-			var w := S.closest(t.b, at)
+			var w := S.closest(M.near(t.l, at), at)
 			var near: bool = s.w.distance_to(at) < 1.0
 			if near and w.d < .3:
 				_heat(s, much * (.75 if w.d < .16 else .4) * (1.0 if s.w.distance_to(at) < .6 else .55), dt)
@@ -450,7 +457,7 @@ func _burn(s: Spot, dt: float) -> void:
 		s.on = false
 		burning.erase(s)
 		return
-	s.w = t.b.to_w(s.l)
+	s.w = s.now()
 	if under_water(s.w) or s.left <= 0.0:
 		if s.left > 0.0:
 			s.wet = 1.0
@@ -495,22 +502,33 @@ func _weaken(t: Thing) -> void:
 	all /= t.spots.size()
 	look.char_(t)
 	# a wall or a wheel falls apart when most of it is gone. A beam burns through in one place
-	var long := b.bend and b.bl > .9
+	var long := b.bend and (b.sub or b.bl > .9)
 	if out == t.spots.size() or (not long and out > t.spots.size() * .45) or (l.p.k == "shard" and all < .15):
 		return _ash(t)
-	if b.im > 0.0 and b.stick.is_empty() and not b.held and absf(b.m - t.kg * (.2 + .8 * all)) > t.kg * .08:
-		var k := .2 + .8 * all
-		b.m = t.kg * k
-		b.im = 1.0 / b.m
-		b.ii = t.ii / k
-		b.rare = true
-	if b.bend:
-		b.bsig = t.sig * maxf(.004, pow(maxf(0.0, worst.left), 2.2))
-		_rouse(b)
+	var all_b := M.solids(l)
+	for x in all_b:
+		if not t.was.has(x): # it is a new body since the last time
+			t.was[x] = [M.strong(l.p), x.m, x.ii] if x.bend else [0.0, x.m, x.ii]
+		var w0: Array = t.was[x]
+		if x.im > 0.0 and x.stick.is_empty() and not x.held and absf(x.m - w0[1] * (.2 + .8 * all)) > w0[1] * .08:
+			var k := .2 + .8 * all
+			x.m = w0[1] * k
+			x.im = 1.0 / x.m
+			x.ii = w0[2] / k
+			x.rare = true
+		if x.bend:
+			var left: float = worst.left
+			if x.sub: # only the fire in this piece counts
+				left = 1.0
+				for s in t.spots:
+					if s.body() == x:
+						left = minf(left, s.left)
+			x.bsig = w0[0] * maxf(.004, pow(maxf(0.0, left), 2.2))
+			_rouse(x)
 	for j in sim.joints:
-		if j.dead or j.fmax <= 0.0 or (j.a != b and j.b != b):
+		if j.dead or j.fmax <= 0.0 or not (all_b.has(j.a) or all_b.has(j.b)):
 			continue
-		var at: Vector3 = b.to_w(j.la if j.a == b else j.lb)
+		var at: Vector3 = j.a.to_w(j.la) if all_b.has(j.a) else j.b.to_w(j.lb)
 		var near: Spot = null
 		for s in t.spots:
 			if not near or s.w.distance_squared_to(at) < near.w.distance_squared_to(at):
@@ -526,8 +544,12 @@ func _weaken(t: Thing) -> void:
 			_rouse(j.b)
 	if long and worst.left <= 0.0:
 		var at: float = worst.l[b.bx]
-		if absf(at) < b.bl * .5 - .25:
-			if g.mach.snap(b, at):
+		var half := 0.0
+		for x in all_b:
+			half += x.bl * .5
+		if absf(at) < half - .25:
+			var x: S.Body = worst.body()
+			if g.mach.snap(x, at - x.off[b.bx]):
 				g.sfx.play("snapwood", .8, worst.w, .9)
 				look.burst(worst.w, 10)
 				return
@@ -564,7 +586,7 @@ func _rest(dt: float) -> void:
 		if t.b.im != 0.0 or t.hot:
 			for s in t.spots:
 				if not s.on:
-					s.w = t.b.to_w(s.l)
+					s.w = s.now()
 					s.heat = maxf(0.0, s.heat - dt * (.035 + .1 * rain))
 					s.wet = 1.0 if under_water(s.w) else maxf(0.0, s.wet - dt * .03)
 	if g.look.set_.fire:
@@ -700,9 +722,9 @@ func in_reach() -> Dictionary:
 	var out := {}
 	var far := 1.55
 	for t: Thing in things.values():
-		if t.b.held or t.b.p.distance_to(o) > t.b.br + far:
+		if t.b.held or t.b.p.distance_to(o) > M.span(t.l) + far:
 			continue
-		var h := S.ray(t.b, o, d, far, .06)
+		var h: float = M.hit(t.l, o, d, far, .06)[0]
 		if h >= 0.0 and h < far:
 			far = h
 			out = {t = t, at = o + d * h}

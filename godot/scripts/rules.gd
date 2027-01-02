@@ -3,10 +3,11 @@ extends RefCounted
 
 const GRAV := 14.0
 const BLEED := .38
+const GIVE := .02 ## wood bends: how far its outermost fibres stretch before they tear. `flex` is each kind against this
 const MATS := {
-	Pine = {rho = 500.0, hard = .3, bend = 28e6, shear = 5e6, c = 0xb58a55},
-	Oak = {rho = 750.0, hard = .6, bend = 46e6, shear = 8e6, c = 0x8a5f38},
-	Ironwood = {rho = 1150.0, hard = 1.0, bend = 75e6, shear = 13e6, c = 0x57382c},
+	Pine = {rho = 500.0, hard = .3, bend = 28e6, shear = 5e6, flex = 1.25, c = 0xb58a55},
+	Oak = {rho = 750.0, hard = .6, bend = 46e6, shear = 8e6, flex = 1.0, c = 0x8a5f38},
+	Ironwood = {rho = 1150.0, hard = 1.0, bend = 75e6, shear = 13e6, flex = .7, c = 0x57382c},
 	Iron = {rho = 7800.0, hard = 1.0, bend = 220e6, shear = 90e6, c = 0x5d6064},
 	Stone = {rho = 2600.0, hard = .9, bend = 20e6, shear = 12e6, c = 0x77736a},
 }

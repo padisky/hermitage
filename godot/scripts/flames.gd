@@ -155,7 +155,7 @@ func _process(dt: float) -> void:
 	var few := minf(1.0, 150.0 / maxf(1.0, all.size()))
 	var thin := minf(1.0, 60.0 / maxf(1.0, all.size()))
 	for s in all:
-		var at: Vector3 = s.t.b.to_w(s.l)
+		var at: Vector3 = s.now()
 		var far := at.distance_squared_to(cam)
 		if far > 8100.0:
 			continue

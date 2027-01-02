@@ -102,6 +102,8 @@ class Body:
 			grp = x
 			rare = true
 	var dam := 0.0
+	var sub := false ## one of the pieces of something that bends, see flex.gd
+	var off := Vector3.ZERO ## and where in the whole part its middle sits
 	var shy := 0.0
 	var gone := false
 	var asleep := {}
@@ -272,6 +274,7 @@ class Joint:
 			dead = x
 			fresh = true
 	var bent := false
+	var grain := -1.0 ## 0 or more: it holds the pieces of bending wood together, and this is how far it yields
 	var names := []
 	var link = null
 	# stab

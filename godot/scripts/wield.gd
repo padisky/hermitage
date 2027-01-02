@@ -3,6 +3,7 @@ extends RefCounted
 ## The pose says where the hand wants them. The arm pushes them there, as hard as it can and no harder.
 ## Whatever they touch on the way stops them, turns them or is hurt by them, and how badly depends on their true speed.
 
+const Ma := preload("res://scripts/machine.gd")
 const S := preload("res://scripts/solver.gd")
 const R := preload("res://scripts/rules.gd")
 
@@ -314,9 +315,9 @@ static func _touch(g, a: Tool, people: Array, others: Array, scraps: Array) -> v
 				return
 			for m in g.mach.live.values():
 				var b: S.Body = m.body
-				if not b or b.held or f.act.done.has(m) or not b.stick.is_empty() or (b.im > 0.0 and b.m < 2.5 and m.p.get("what", "") != "half"):
+				if not b or b.held or f.act.done.has(m) or not b.stick.is_empty() or (b.im > 0.0 and b.m < 2.5 and not b.sub and m.p.get("what", "") != "half"):
 					continue
-				var s := S.ray(m.frame if m.frame else b, o, u, l, pad)
+				var s: float = S.ray(m.frame, o, u, l, pad) if m.frame else Ma.hit(m, o, u, l, pad)[0]
 				if s >= 0.0 and (best.is_empty() or s < best.s):
 					best = {s = s, l = m}
 		if best.is_empty():

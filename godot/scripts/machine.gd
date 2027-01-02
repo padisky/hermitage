@@ -3,11 +3,14 @@ extends RefCounted
 
 const S := preload("res://scripts/solver.gd")
 const R := preload("res://scripts/rules.gd")
+const Flex := preload("res://scripts/flex.gd")
 
 
 class Live: ## one part while the machine exists
 	var p := {}
-	var body: S.Body = null
+	var body: S.Body = null ## of what bends: the piece in its middle
+	var segs: Array[S.Body] = [] ## what bends: all its pieces, from one end to the other
+	var bones: Skeleton3D = null ## and what bends its picture, see Mo.supple()
 	var frame: S.Body = null
 	var node: Node3D = null
 	var node2: Node3D = null
@@ -48,6 +51,9 @@ var bit := 0.0 ## how much of a part, or of one plank, is broken now
 var cracked := false ## it is half through since this blow
 var _fresh_bits: Array[S.Body] = []
 var heirs: Array = [] ## what the broken part has turned into
+var limber := false ## does wood bend? Only while you play
+var limber_t := 0.0
+var loose_t := 0.0
 var turning: Array = [] ## groups of bodies that turn as one: axles with the gears and wheels on them
 
 
@@ -492,6 +498,11 @@ func _bend_of(p: Dictionary, b: S.Body, length: float, fix: int) -> void:
 		sim.track(b, 0, length, [[2, w * t * t / 6.0], [1, t * w * w / 6.0]], s * .75, fix)
 
 
+## the stress at which it snaps
+static func strong(p: Dictionary) -> float:
+	return R.MATS[p.mat].bend * ((.12 if p.mat == "Stone" else .08) if p.k == "platform" else .75)
+
+
 static func box_inertia(m: float, h: Vector3) -> Vector3:
 	return Vector3(h.y * h.y + h.z * h.z, h.x * h.x + h.z * h.z, h.x * h.x + h.y * h.y) * (m / 3.0)
 
@@ -572,10 +583,11 @@ func loose(p: Dictionary, at: Vector3, q := Quaternion.IDENTITY) -> S.Body:
 	return b
 
 
-func _live(p: Dictionary, b: S.Body, cuts := [], cells := PackedFloat32Array()) -> Live:
+func _live(p: Dictionary, b: S.Body, cuts := [], cells := PackedFloat32Array(), segs: Array[S.Body] = []) -> Live:
 	var l := Live.new()
 	l.p = p
 	l.body = b
+	l.segs = segs
 	l.cuts = cuts
 	l.cells = cells
 	live[int(p.id)] = l
@@ -593,9 +605,101 @@ func body_of(id) -> S.Body:
 	return l.body if l and l.body else sim.ground
 
 
+## the piece of a part that is at this place in the world
+func held_at(id, x: Vector3) -> S.Body:
+	var l: Live = live.get(int(id))
+	if l and l.p.k == "pulley":
+		l = live.get(int(l.p.on))
+	return near(l, x) if l and l.body else sim.ground
+
+
+## all the bodies a part is made of. Only what bends has more than one
+static func solids(l: Live) -> Array[S.Body]:
+	if not l.segs.is_empty():
+		return l.segs
+	var one: Array[S.Body] = []
+	if l.body:
+		one.append(l.body)
+	return one
+
+
+static func near(l: Live, x: Vector3) -> S.Body:
+	if l.segs.is_empty():
+		return l.body
+	var best: S.Body = null
+	var d := 1e9
+	for b in l.segs:
+		var e := absf(b.to_l(x)[b.bx]) - b.bl * .5
+		if e < d:
+			d = e
+			best = b
+	return best
+
+
+## where in the part this place is, as if it were straight
+static func place(l: Live, x: Vector3) -> Vector3:
+	var b := near(l, x)
+	return b.to_l(x) + b.off
+
+
+## and the other way round: where this place of a straight part is now. Returns [body, place in that body]
+static func spot(l: Live, x: Vector3) -> Array:
+	if l.segs.is_empty():
+		return [l.body, x]
+	var best: S.Body = null
+	var d := 1e9
+	for b in l.segs:
+		var e := absf((x - b.off)[b.bx]) - b.bl * .5
+		if e < d:
+			d = e
+			best = b
+	return [best, x - best.off]
+
+
+## a ray against a part. Returns [how far or -1, the body it met]
+static func hit(l: Live, o: Vector3, d: Vector3, far: float, pad := 0.0) -> Array:
+	if l.segs.is_empty():
+		return [S.ray(l.body, o, d, far, pad), l.body]
+	var best := [-1.0, l.body]
+	for b in l.segs:
+		var t := S.ray(b, o, d, far, pad)
+		if t >= 0.0 and (best[0] < 0.0 or t < best[0]):
+			best = [t, b]
+	return best
+
+
+## how much of what it can take it carries now, where it is worst
+static func load_of(l: Live) -> float:
+	var x := l.body.bload
+	for b in l.segs:
+		x = maxf(x, b.bload)
+	return x
+
+
+## how far it reaches from the middle of its body
+static func span(l: Live) -> float:
+	var r := l.body.br
+	for b in l.segs:
+		r += b.bl * .5
+	return r
+
+
+## the mass of the whole part
+static func weight(l: Live) -> float:
+	if l.segs.is_empty():
+		return l.body.m
+	var m := 0.0
+	for b in l.segs:
+		m += b.m
+	return m
+
+
 func compile(s: S) -> void:
 	sim = s
 	sim.clear()
+	limber_t = 0.0
+	loose_t = 0.5
+	var bends := Flex.choose(self) if limber else {}
 	live = {}
 	live_links.clear()
 	turning.clear()
@@ -675,6 +779,12 @@ func compile(s: S) -> void:
 			b.ca = PackedVector3Array([Vector3.ZERO])
 			b.cb = b.ca
 			b.cr = PackedFloat32Array([part_r(p)])
+		if bends.has(int(p.id)):
+			if p.k == "platform":
+				length = 2.0 * maxf(b.bh[0].x, b.bh[0].z)
+			var segs := Flex.grow(self, p, b, length)
+			_live(p, segs[segs.size() / 2], [], PackedFloat32Array(), segs)
+			continue
 		sim.add(b)
 		_bend_of(p, b, 2.0 * maxf(b.bh[0].x, b.bh[0].z) if p.k == "platform" else length, dug_end(p) if dug else 0)
 		if not dug:
@@ -682,7 +792,7 @@ func compile(s: S) -> void:
 		_live(p, b)
 	for l in live.values():
 		if l.p.k == "pulley":
-			l.host = body_of(l.p.id)
+			l.host = held_at(l.p.id, v(l.p.a))
 			l.loc = l.host.to_l(v(l.p.a))
 	_gears()
 	for l in links:
@@ -694,7 +804,9 @@ func compile(s: S) -> void:
 			if sol[i].get("camp", false) and sol[j].get("camp", false) and (absf(sol[i].a[0] - sol[j].a[0]) > 6.0 or absf(sol[i].a[2] - sol[j].a[2]) > 6.0 or sol[i].dug and sol[j].dug):
 				continue
 			if touching(sol[i], sol[j]) != null:
-				sim.pass_through(body_of(sol[i].id), body_of(sol[j].id))
+				for x in solids(live[int(sol[i].id)]):
+					for y in solids(live[int(sol[j].id)]):
+						sim.pass_through(x, y)
 
 
 func _gears() -> void:
@@ -703,7 +815,7 @@ func _gears() -> void:
 	for p in parts:
 		if p.k == "gear" and not part(p.get("on", 0)).is_empty():
 			var g := body_of(p.id)
-			var on := body_of(p.on)
+			var on := held_at(p.on, v(p.a))
 			if part(p.on).k != "axle" or not on_axle(part(p.on), p): # one on an axle already hangs on it
 				g.par = on
 				g.rel0i = (on.q.inverse() * g.q).inverse()
@@ -759,7 +871,7 @@ func _axles() -> void:
 		var b := body_of(p.id)
 		var n := axle_n(p)
 		for x in bearings(p):
-			_turns_on(body_of(x[0].get("id", 0)), b, x[1], n, p, x[0])
+			_turns_on(held_at(x[0].get("id", 0), x[1]), b, x[1], n, p, x[0])
 		var has := [b]
 		for q in parts.filter(func(x): return x.k == "gear") + all.slice(i + 1):
 			if not on_axle(p, q):
@@ -842,7 +954,7 @@ func _link(l: Dictionary) -> void:
 		o.r = r
 		r.link = l
 		for i in l.nodes.size():
-			var b := body_of(l.nodes[i].p)
+			var b := held_at(l.nodes[i].p, v(l.nodes[i].at))
 			var q := part(l.nodes[i].p)
 			var drum: bool = is_drum(q) and l.k == "rope" and (i == 0 or i == l.nodes.size() - 1)
 			r.bodies.append(b)
@@ -861,8 +973,8 @@ func _link(l: Dictionary) -> void:
 			r.most = R.ROPES[r.kind].max
 		sim.ropes.append(r)
 		return
-	var a := body_of(l.p)
-	var b := body_of(l.q)
+	var a := held_at(l.p, v(l.at))
+	var b := held_at(l.q, v(l.at))
 	o.a = a
 	o.local = a.to_l(v(l.at))
 	if a.im == 0.0 and b.im == 0.0 and l.k == "nail":
@@ -875,7 +987,8 @@ func _link(l: Dictionary) -> void:
 			f = minf(f, s.x)
 			m = minf(m, s.y)
 	if l.k == "hinge" and (a == sim.ground or b == sim.ground):
-		(b if a == sim.ground else a).door = true
+		for x in solids(live[int(l.q if a == sim.ground else l.p)]):
+			x.door = true
 	var j := sim.joint("nail" if l.k == "lock" else l.k, a, b, v(l.at), v(l.ax) if l.has("ax") else Vector3.ZERO)
 	j.fmax = f * (1.0 if l.k == "nail" else 3.0)
 	j.mmax = m * (1.0 if l.k == "nail" else 5.0)
@@ -977,6 +1090,8 @@ func snap(b: S.Body, s: float) -> bool:
 	var l: Live = live.get(int(p.get("id", -1)))
 	if not l or not b.bend or live.size() > 220:
 		return false
+	if not l.segs.is_empty():
+		return Flex.snap(self, l, b, s)
 	var ax := b.bx
 	if p.has("gone"):
 		return _part_cells(l, ax, s)
@@ -991,26 +1106,7 @@ func snap(b: S.Body, s: float) -> bool:
 		var ln := length * .5 - s if side else s + length * .5
 		var o := Vector3.ZERO
 		o[ax] = s + ln * .5 if side else -length * .5 + ln * .5
-		var np := p.duplicate()
-		_piece += 1
-		np.id = _piece
-		np.was = p.id
-		np.erase("q")
-		np.erase("rot")
-		var old: Dictionary = p.get("brk", {})
-		np.brk = {ax = ax, lo = sd if side else old.get("lo"), hi = old.get("hi") if side else sd}
-		if p.k == "platform":
-			var h := b.bh[0]
-			h[ax] = ln * .5
-			np.half = h
-			np.a = [-h.x, 0, -h.z]
-			np.b = [h.x, 0, h.z]
-			np.th = h.y * 2.0
-		else:
-			np.a = [0, 0, 0]
-			np.b = [ln, 0, 0]
-			if p.k == "log" and side == 0:
-				np.sharp = 30
+		var np := half_of(p, side, sd, ln, ax, b)
 		var nb := _body_for(np, ln)
 		nb.p = b.to_w(o)
 		nb.q = b.q
@@ -1031,6 +1127,31 @@ func snap(b: S.Body, s: float) -> bool:
 	_hand_over(b, made_, offs, func(x): return 1 if x[ax] > s else 0, true)
 	_gone(l)
 	return true
+
+
+## the plan of one half of a part that snapped. ln: how long it is, sd: what makes the teeth of the torn ends
+func half_of(p: Dictionary, side: int, sd: float, ln: float, ax: int, b: S.Body) -> Dictionary:
+	var np := p.duplicate()
+	_piece += 1
+	np.id = _piece
+	np.was = p.id
+	np.erase("q")
+	np.erase("rot")
+	var old: Dictionary = p.get("brk", {})
+	np.brk = {ax = ax, lo = sd if side else old.get("lo"), hi = old.get("hi") if side else sd}
+	if p.k == "platform":
+		var h := b.bh[0]
+		h[ax] = ln * .5
+		np.half = h
+		np.a = [-h.x, 0, -h.z]
+		np.b = [h.x, 0, h.z]
+		np.th = h.y * 2.0
+	else:
+		np.a = [0, 0, 0]
+		np.b = [ln, 0, 0]
+		if p.k == "log" and side == 0:
+			np.sharp = 30
+	return np
 
 
 ## the notches on one piece of a broken part
@@ -1116,7 +1237,7 @@ func _hand_over(b: S.Body, made_: Array[S.Body], offs: Array, which: Callable, b
 
 ## nails next to a break bend: they hold on, but no longer keep things straight
 func _loosen(j: S.Joint) -> void:
-	if j.kind == "nail":
+	if j.kind == "nail" and j.grain < 0.0:
 		j.kind = "ball"
 		j.lim = 1.75
 		j.fmax *= 1.6
@@ -1210,10 +1331,11 @@ func harm(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> Strin
 	_notch(l, f, l.dam, pt, dir, by)
 	if l.dam < 1.0:
 		return "hurt"
-	var b := l.body
-	if b and b.bend and b.bl > .7 and snap(b, b.to_l(pt)[b.bx]):
+	var b := near(l, pt)
+	if b and b.bend and (b.sub or b.bl > .7) and snap(b, b.to_l(pt)[b.bx]):
 		# the blow goes on into both halves
-		for x in sim.bodies.slice(-2):
+		for h in heirs:
+			var x := near(h, pt)
 			if x.im > 0.0:
 				sim.vpush(x, pt - x.p, dir * minf(x.m * 5.0, sqrt(2.0 * e * minf(x.m, 30.0)) * .5))
 		return "broke"
@@ -1223,6 +1345,7 @@ func harm(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> Strin
 
 ## the part is gone, pieces of it fly. Whatever hung on it loses its hold
 func shatter(l: Live, _pt: Vector3, dir: Vector3, e: float, ash := false) -> void:
+	Flex.stiffen(self, l)
 	var p := l.p
 	var b := l.body
 	var at := b.p if b else v(p.a)
@@ -1348,7 +1471,7 @@ func _harm_cells(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -
 	var gone: Dictionary = l.p.get("gone", {})
 	var ch := cell_half(gr)
 	var need: float = need_j(l.p) * CELL * 4.0 * ch[gr.u] * ch[gr.v] / .21
-	var at := l.body.to_l(pt) - v(l.p.get("off", [0, 0, 0]))
+	var at := place(l, pt) - v(l.p.get("off", [0, 0, 0]))
 	at = at.clamp(-gr.h, gr.h)
 	var tool := tool_k(by, l.p)
 	var c := -1
@@ -1445,6 +1568,7 @@ func _rooted(p: Dictionary, b: S.Body, gr: Dictionary, c: Dictionary) -> bool:
 
 ## these cells break out. What no longer hangs together with the rest becomes a part of its own
 func _hole(l: Live, broken: Array, dir: Vector3, e: float) -> void:
+	Flex.stiffen(self, l) # boards with a hole in them no longer bend
 	var p := l.p
 	var b := l.body
 	var gr := grid(p)
@@ -1688,7 +1812,7 @@ func _debris(p: Dictionary, b: S.Body, cells: Array, dir: Vector3, kick: float, 
 ## a blow leaves its mark where it fell. Another one in the same place makes it deeper
 func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictionary) -> void:
 	var p := l.p
-	var b := l.body
+	var b := near(l, pt)
 	if not b or not p.k in ["beam", "log", "wall", "platform"] or not p.mat in ["Pine", "Oak", "Ironwood"]:
 		return
 	var x := b.to_l(pt)
@@ -1711,6 +1835,7 @@ func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictio
 	if n.length() < .001:
 		return
 	n = n.normalized()
+	x += b.off
 	var k: String = by.get("k", "")
 	var edge := k in ["axe", "sword", "knife", "spear"]
 	var add := deep * ((.05 + .45 * minf(f, 1.0)) if edge else (.02 + .12 * minf(f, 1.0)))
@@ -1734,7 +1859,7 @@ func nibble(l: Live, f: float, pt: Vector3) -> void:
 	if l.p.k == "wall" or l.p.k == "platform":
 		if l.cells.size() > 0:
 			for i in l.cells.size():
-				if _near_cells(grid(l.p), {i: true}, l.body.to_l(pt) - v(l.p.get("off", [0, 0, 0]))) <= 0.0:
+				if _near_cells(grid(l.p), {i: true}, place(l, pt) - v(l.p.get("off", [0, 0, 0]))) <= 0.0:
 					l.cells[i] = minf(.99, l.cells[i] + f / CELL)
 					return
 	else:

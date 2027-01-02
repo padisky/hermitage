@@ -3,6 +3,7 @@ extends RefCounted
 ## Its arms and its club are real things with weight (Wi.Tool). The pose only says where its muscles want them. What they touch,
 ## how fast and how heavy they are there, decides everything. You can duck under a sweep, or hide behind a wall, until it breaks the wall.
 
+const Ma := preload("res://scripts/machine.gd")
 const S := preload("res://scripts/solver.gd")
 const Mo := preload("res://scripts/models.gd")
 const R := preload("res://scripts/rules.gd")
@@ -352,7 +353,7 @@ static func reach_of(g, a: Wi.Tool) -> Array:
 	var l := [_others(g, f), [], [], g.Scraps.near(g, f.pos(), far) if f.act.has("W") else []]
 	for m in g.mach.live.values():
 		var b: S.Body = m.body
-		if b and not b.held and b.p.distance_to(f.pos()) < b.br + far + 1.0:
+		if b and not b.held and b.p.distance_to(f.pos()) < Ma.span(m) + far + 1.0:
 			l[1].append(m)
 	for t in g.land.around(f.pos()):
 		if Vector2(t.x - f.root.p.x, t.y - f.root.p.z).length() < far + t.z:
@@ -434,9 +435,11 @@ static func touch(g, a: Wi.Tool, near: Array) -> void:
 			var b: S.Body = m.body
 			if not is_instance_valid(b) or b.gone or a.rang.get(m, -9.0) > g.sim.time - .5:
 				continue
-			var k := S.ray(b, o, u, l, q[3] * .6)
+			var met := Ma.hit(m, o, u, l, q[3] * .6)
+			var k: float = met[0]
 			if k < 0.0:
 				continue
+			b = met[1]
 			var at: Vector3 = o + u * k
 			var v: Vector3 = _speed(a, q[4], at, h, elbow) - b.vel_at(at - b.p)
 			var vn := v.length()
@@ -445,11 +448,11 @@ static func touch(g, a: Wi.Tool, near: Array) -> void:
 			a.rang[m] = g.sim.time
 			var d := v.normalized()
 			var mm: float = 1.0 / a.give(at, d) if q[4] == "club" else PAW_KG
-			var big: float = b.m if b.im > 0.0 else 1e6
+			var big: float = 1e6 if Ma.solids(m).any(func(x): return x.im == 0.0) else Ma.weight(m)
 			var e := .5 * mm * big / (mm + big) * vn * vn
 			var j := Wi.passes(mm, big, vn)
 			if b.im > 0.0:
-				g.sim.vpush(b, at - b.p, d * j)
+				g.sim.vpush(b, at - b.p, d * (Wi.passes(mm, b.m, vn) if b.sub else j))
 			g.noise(f, 30.0, .4)
 			if g._hurt_part(m, e, at, d, {k = "log", mat = "Oak"}) == "broke": # only what it took to break it is gone
 				j *= clampf(g.mach.took / maxf(1.0, e), .1, 1.0)

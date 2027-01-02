@@ -309,6 +309,8 @@ func _open(c: Dictionary) -> void:
 func _made(l: M.Live) -> void:
 	l.node = Mo.part(l.p, l.cuts)
 	world.add_child(l.node)
+	if not l.segs.is_empty():
+		Mo.supple(l)
 	if l.p.k == "winch":
 		l.node2 = Mo.winch_frame()
 		world.add_child(l.node2)
@@ -327,6 +329,9 @@ func _redraw(l: M.Live) -> void:
 	world.add_child(l.node)
 	l.node.transform = old.transform
 	old.queue_free()
+	l.bones = null
+	if not l.segs.is_empty():
+		Mo.supple(l)
 	fire.redrawn(l)
 
 
@@ -345,7 +350,9 @@ func _show(l: M.Live) -> void:
 		l.node.position = (l.host.sq * l.loc + l.host.sp) if solid else l.host.to_w(l.loc)
 		l.node.quaternion = Quaternion.IDENTITY if l.host == sim.ground else l.host.sq if solid else l.host.q
 	elif l.body:
-		l.node.transform = Transform3D(Basis(l.body.sq), l.body.sp) if between else Transform3D(Basis(l.body.q), l.body.p)
+		l.node.transform = (Transform3D(Basis(l.body.sq), l.body.sp) if between else Transform3D(Basis(l.body.q), l.body.p)).translated_local(-l.body.off)
+		if l.bones:
+			Mo.sway(l, between)
 	elif l.p.k == "pit":
 		l.node.position = (M.v(l.p.a) + M.v(l.p.b)) * .5 * Vector3(1, 0, 1)
 	else:
@@ -367,7 +374,7 @@ func tint() -> void:
 		if xray and mode == "build" and ed.tr.strain.has(id):
 			v = ed.tr.strain[id].own
 		elif xray and mode == "play" and l.body and l.body.bend:
-			v = l.body.bload
+			v = M.load_of(l)
 		if v < 0.0:
 			if _tint.has(id):
 				for k in _tint[id]:
@@ -381,6 +388,7 @@ func tint() -> void:
 
 
 func rebuild() -> void:
+	mach.limber = mode == "play"
 	for l in mach.live.values():
 		_lost(l)
 	for r in _ropes.values():
@@ -603,6 +611,7 @@ func play() -> void:
 	fx.clear()
 	fire.clear()
 	rebuild()
+	_met.clear()
 	sim.watch = true
 	hold = {}
 	tuck = 0.0
@@ -703,6 +712,9 @@ func drop_thing(b: S.Body) -> void:
 	var l: M.Live = mach.live.get(int(b.pt.get("id", -1)))
 	sim.drop(b)
 	if l and l.body == b:
+		for x in l.segs:
+			if x != b:
+				sim.drop(x)
 		mach._gone(l)
 
 
@@ -934,6 +946,7 @@ func tick(dt: float) -> void:
 		f.pose(dt)
 		f.apply()
 	_bite(dt)
+	M.Flex.step(mach, dt)
 	sim.simulate(dt)
 	for f in all:
 		if not f.rag:
@@ -978,7 +991,11 @@ func frame(k: float) -> void:
 	for l in mach.live.values():
 		if l.body and l.p.k != "pulley":
 			var b: S.Body = l.body
-			if b.sp != l.shown_p or b.sq != l.shown_q: # what lies still stays as it was drawn
+			if l.bones:
+				if l.shown_p == Vector3.INF or l.segs.any(func(x): return x.sp != x.p or x.lp != x.p):
+					l.shown_p = b.sp
+					_show(l)
+			elif b.sp != l.shown_p or b.sq != l.shown_q: # what lies still stays as it was drawn
 				l.shown_p = b.sp
 				l.shown_q = b.sq
 				l.node.transform = Transform3D(Basis(b.sq), b.sp)
@@ -998,7 +1015,7 @@ func _trees(dt: float) -> void:
 	_stem_t = .2
 	var near := {}
 	for b in sim.bodies:
-		if b.im == 0.0 or b.part or b.held or b.m < 20.0 or b.v.length_squared() < .25:
+		if b.im == 0.0 or b.part or b.held or b.m < (5.0 if b.sub else 20.0) or b.v.length_squared() < .25:
 			continue
 		for t in land.around(b.p):
 			if Vector2(b.p.x - t.x, b.p.z - t.y).length() < t.z + b.br + .6 + b.v.length() * .4:
@@ -1047,10 +1064,11 @@ func _ride_wood(b: S.Body) -> void:
 		# the beam broke: it stays in the piece it is in
 		var at: Vector3 = b.to_w(s.tip)
 		for l in mach.live.values():
-			if l.body and l.body != b and _wooden(l) and S.closest(l.body, at).d < .04:
-				s.body = l.body
-				s.l = l.body.to_l(b.p)
-				s.q = l.body.q.inverse() * b.q
+			var o := M.near(l, at)
+			if o and o != b and _wooden(l) and S.closest(o, at).d < .04:
+				s.body = o
+				s.l = o.to_l(b.p)
+				s.q = o.q.inverse() * b.q
 				break
 		if s.body.gone or not sim.bodies.has(s.body):
 			return pluck(b)
@@ -1091,9 +1109,9 @@ func _bite(dt: float) -> void:
 		var best := {}
 		for l in mach.live.values():
 			if l.body and l.body != b and not l.body.held and l.body.stick.is_empty() and _wooden(l):
-				var t := S.ray(l.body, o, d, far)
-				if t >= 0.0 and (best.is_empty() or t < best.t):
-					best = {t = t, l = l}
+				var h := M.hit(l, o, d, far)
+				if h[0] >= 0.0 and (best.is_empty() or h[0] < best.t):
+					best = {t = h[0], l = l, on = h[1]}
 		for t in land.around(b.p):
 			var c := Vector3(t.x, sim.ground_at(t.x, t.y), t.y)
 			if Vector2(b.p.x - t.x, b.p.z - t.y).length() > far + 1.5:
@@ -1110,7 +1128,8 @@ func _bite(dt: float) -> void:
 			continue
 		var pt: Vector3 = o + d * best.t
 		var l: M.Live = best.get("l")
-		var into: Vector3 = _face(l.body, pt, d) if l else -((pt - best.tree) * Vector3(1, 0, 1)).normalized()
+		var on: S.Body = best.get("on")
+		var into: Vector3 = _face(on, pt, d) if l else -((pt - best.tree) * Vector3(1, 0, 1)).normalized()
 		var square := d.dot(into)
 		if square < .35:
 			continue # it glances off
@@ -1122,8 +1141,8 @@ func _bite(dt: float) -> void:
 		deep = minf(deep, {axe = .085, spear = .26, sword = .24, knife = .11}.get(k, .15))
 		b.dam = sim.time + .3
 		if l:
-			if l.body.im > 0.0:
-				sim.vpush(l.body, pt - l.body.p, b.v * b.m)
+			if on.im > 0.0:
+				sim.vpush(on, pt - on.p, b.v * b.m)
 			var much := e * (1.0 if l.p.k in ["wall", "platform"] else 4.0) # a wall breaks plank by plank anyway
 			var how := _hurt_part(l, much, pt, d, b.pt, false)
 			if how == "broke":
@@ -1142,7 +1161,7 @@ func _bite(dt: float) -> void:
 			b.q = Basis(up, d, up.cross(d)).get_rotation_quaternion() * Quaternion(Vector3.BACK, randf_range(-.1, .3))
 			tip = Vector3(.19, .205, 0)
 		b.p = pt + d * deep - b.q * tip
-		var host: S.Body = l.body if l else sim.ground
+		var host: S.Body = on if l else sim.ground
 		b.stick = {im = b.im, ii = b.ii, body = host, l = host.to_l(b.p), q = host.q.inverse() * b.q, tip = tip, t0 = sim.time}
 		b.im = 0.0
 		b.ii = Vector3.ZERO
@@ -1440,8 +1459,10 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 		sfx.play("rock" if mt == "Stone" else "metal", .7, pt, .85)
 	else:
 		_thump(l.p, .8, pt)
-	if l.body and l.body.im > 0.0:
-		sim.vpush(l.body, pt - l.body.p, n * sqrt(2.0 * e * 5.0))
+	if l.body:
+		var b := M.near(l, pt)
+		if b.im > 0.0:
+			sim.vpush(b, pt - b.p, n * sqrt(2.0 * e * 5.0))
 	if a.k == "torch" and f.arm_p.get("lit", false):
 		fire.warm(pt, 1.0, .5)
 		fire.look.burst(pt, 8)
@@ -1538,6 +1559,8 @@ func _plates(f: F) -> void:
 func _impacts() -> void:
 	var l := sim.hits
 	sim.hits = []
+	if l.any(func(h): return h.a.sub or h.b.sub):
+		l = _once(l)
 	for h in l:
 		for k in 2:
 			var x: S.Body = h.b if k == 0 else h.a
@@ -1552,10 +1575,42 @@ func _impacts() -> void:
 				if h.e > 40.0:
 					Scraps.chop(self, li, h.e, h.pt, h.n * (1.0 if k == 0 else -1.0))
 				continue
+			var e: float = h.e * (_whole(x, y) if x.sub or y.sub else 1.0) # the whole beam takes the blow, not only the piece that was hit
 			if li and _wooden(li):
-				_thump(li.p, .35 + sqrt(h.e) / 45.0, h.pt)
-			if li and _hurt_part(li, h.e, h.pt, h.n * (1.0 if k == 0 else -1.0), y.pt) == "broke" and not y.part and y.im > 0.0 and not y.gone:
-				y.v = (h.va if k == 0 else h.vb) * sqrt(clampf(1.0 - mach.took / (h.e * 1.4), 0.0, 1.0)) * .8
+				_thump(li.p, .35 + sqrt(e) / 45.0, h.pt)
+			if li and _hurt_part(li, e, h.pt, h.n * (1.0 if k == 0 else -1.0), y.pt) == "broke" and not y.part and y.im > 0.0 and not y.gone:
+				y.v = (h.va if k == 0 else h.vb) * sqrt(clampf(1.0 - mach.took / (e * 1.4), 0.0, 1.0)) * .8
+
+
+var _met := {} ## two parts that just met: until when
+
+## what bends has several pieces. When it falls flat, that is one blow and not five: the hardest counts
+func _once(l: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	l.sort_custom(func(x, y): return x.e > y.e)
+	for h in l:
+		if h.a.sub or h.b.sub:
+			var i := int(h.a.pt.get("id", -h.a.id))
+			var k := int(h.b.pt.get("id", -h.b.id))
+			var w := Vector2i(mini(i, k), maxi(i, k))
+			if _met.get(w, 0.0) > sim.time:
+				continue
+			_met[w] = sim.time + .12
+		out.append(h)
+	if _met.size() > 200:
+		_met.clear()
+	return out
+
+
+## how much harder two things meet when the rest of what bends stands behind the piece that was hit
+func _whole(x: S.Body, y: S.Body) -> float:
+	var a := 0.0
+	var b := 0.0
+	for o in [x, y]:
+		a += o.im
+		var l: M.Live = mach.live.get(int(o.pt.get("id", -1))) if o.sub else null
+		b += 1.0 / M.weight(l) if l else o.im
+	return clampf(a / maxf(1e-6, b), 1.0, 12.0)
 
 
 func _fast_things(_dt: float) -> void:
@@ -1569,15 +1624,20 @@ func _fast_things(_dt: float) -> void:
 		var p := b.to_w(b.ca[0]) if b.ca.size() > 0 else b.p
 		var q := b.to_w(b.cb[0]) if b.cb.size() > 0 else b.p
 		for o in sim.ropes:
-			if o.dead or o.open or o.bodies.has(b):
+			if o.dead or o.open or o.bodies.has(b) or b.sub and o.bodies.any(func(x): return x.pt == b.pt):
 				continue
 			for i in o.bodies.size() - 1:
 				var x := o.bodies[i].to_w(o.locals[i])
 				var y := o.bodies[i + 1].to_w(o.locals[i + 1])
 				var st := S.seg_seg(p, q, x, y)
 				if (p + (q - p) * st.x).distance_to(x + (y - x) * st.y) < r + .05 + b.v.length() / 130.0:
+					# a rope that flies along is not cut: the string of a bow and its arrow
+					var with: Vector3 = o.bodies[i].vel_at(x - o.bodies[i].p).lerp(o.bodies[i + 1].vel_at(y - o.bodies[i + 1].p), st.y)
+					var fast := (b.v - with).length()
+					if fast < 4.5:
+						break
 					b.dam = sim.time + .2
-					if not cut_line(o, e, b.pt, x + (y - x) * st.y):
+					if not cut_line(o, .5 * b.m * fast * fast, b.pt, x + (y - x) * st.y):
 						b.v *= .8
 					break
 		for l in mach.live.values():
@@ -2020,6 +2080,8 @@ func _loose(b: S.Body) -> bool:
 		return false
 	if not b.stick.is_empty():
 		return true
+	if b.sub:
+		return M.Flex.unheld(mach, b)
 	return b.im > 0.0 and not sim.joints.any(func(j): return not j.dead and (j.a == b or j.b == b))
 
 
@@ -2080,6 +2142,10 @@ func use() -> void:
 	if r.is_empty():
 		return
 	var b: S.Body = r.b
+	if b.sub: # in your hands it is one stiff piece
+		var l: M.Live = mach.live[int(b.pt.id)]
+		M.Flex.stiffen(mach, l)
+		b = l.body
 	if b.pt.get("k", "") == "shield":
 		var p := b.pt
 		drop_thing(b)
@@ -2535,7 +2601,7 @@ func _noises(dt: float) -> void:
 			continue
 		var was = _was.get(b)
 		_was[b] = b.v
-		if was == null or n > 4 or (b.part and not b.part.loose):
+		if was == null or n > 4 or (b.part and not b.part.loose) or b.sub and b.off != Vector3.ZERO:
 			continue
 		var dv: float = (b.v - was + Vector3(0, R.GRAV * dt, 0)).length()
 		if dv < 1.2 or dv * b.m < 2.0:
@@ -2557,6 +2623,10 @@ func _noises(dt: float) -> void:
 		for j in sim.joints:
 			if j.fmax > 0.0 and j.load > .4 and (j.a.v.length() + j.b.v.length()) > .12 and randf() < .3:
 				sfx.play("creak", minf(.7, j.load * .7), j.b.p, randf_range(.75, 1.2))
+				break
+		for l in mach.live.values(): # wood that is bent far groans
+			if not l.segs.is_empty() and l.segs.any(func(b): return b.bload > .45 and b.v.length() > .06) and randf() < .5:
+				sfx.play("creak", minf(.8, M.load_of(l) * .8), l.body.p, clampf(1.25 - M.Flex.thin(l.p) * 1.8, .7, 1.2) * randf_range(.92, 1.08))
 				break
 
 

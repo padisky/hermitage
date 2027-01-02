@@ -566,6 +566,153 @@ static func _part(p: Dictionary, cuts := []) -> Node3D:
 	return g
 
 
+# ---------------------------------------------------------------- bending wood
+
+## Gives the picture of a part bones along its length, so that it bends without a kink: one in the middle of every piece, one
+## where two pieces meet and one at each end. Its long triangles are cut up for that
+static func supple(l: M.Live) -> void:
+	var ax: int = l.body.bx
+	var xs := PackedFloat32Array()
+	for b: S.Body in l.segs:
+		xs.append(b.off[ax] - b.bl * .5)
+		xs.append(b.off[ax])
+	xs.append(l.segs[-1].off[ax] + l.segs[-1].bl * .5)
+	var k := Skeleton3D.new()
+	var u := Vector3.RIGHT if ax == 0 else Vector3.BACK
+	for i in xs.size():
+		k.add_bone("b%d" % i)
+		k.set_bone_rest(i, Transform3D(Basis.IDENTITY, u * xs[i]))
+		k.reset_bone_pose(i)
+	var far := PackedFloat32Array() # where the triangles are cut
+	for i in xs.size() - 1:
+		var n := ceili((xs[i + 1] - xs[i]) / (.16 if l.p.k != "platform" else .3))
+		for j in n:
+			if i + j > 0:
+				far.append(lerpf(xs[i], xs[i + 1], float(j) / n))
+	for m in l.node.find_children("*", "MeshInstance3D", true, false):
+		var tf: Transform3D = m.transform
+		var o: Node = m.get_parent()
+		while o != l.node:
+			tf = o.transform * tf
+			o = o.get_parent()
+		m.mesh = _boned(raw_of(m.mesh), tf, ax, xs, far)
+		if m.get_parent() != l.node:
+			m.get_parent().remove_child(m)
+			l.node.add_child(m)
+		m.transform = Transform3D.IDENTITY
+	l.node.add_child(k)
+	for m in l.node.get_children():
+		if m is MeshInstance3D:
+			m.skeleton = m.get_path_to(k)
+	l.bones = k
+	l.shown_p = Vector3.INF
+
+
+static func _boned(r: Array, tf: Transform3D, ax: int, xs: PackedFloat32Array, far: PackedFloat32Array) -> ArrayMesh:
+	var v0: PackedVector3Array = tf * (r[0] as PackedVector3Array)
+	var n0: PackedVector3Array = Transform3D(tf.basis.inverse().transposed(), Vector3.ZERO) * (r[1] as PackedVector3Array)
+	var ix: PackedInt32Array = r[2]
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	for t in range(0, ix.size(), 3):
+		var pv: Array[Vector3] = [v0[ix[t]], v0[ix[t + 1]], v0[ix[t + 2]]]
+		var pn: Array[Vector3] = [n0[ix[t]], n0[ix[t + 1]], n0[ix[t + 2]]]
+		var lo := minf(pv[0][ax], minf(pv[1][ax], pv[2][ax]))
+		var hi := maxf(pv[0][ax], maxf(pv[1][ax], pv[2][ax]))
+		var i := far.bsearch(lo + .001)
+		while i < far.size() and far[i] < hi - .001:
+			# what lies before this cut is done, the rest goes on
+			var av: Array[Vector3] = []
+			var an: Array[Vector3] = []
+			var bv: Array[Vector3] = []
+			var bn: Array[Vector3] = []
+			for k in pv.size():
+				var q := (k + 1) % pv.size()
+				var d := pv[k][ax] - far[i]
+				var e := pv[q][ax] - far[i]
+				if d <= 0.0:
+					av.append(pv[k])
+					an.append(pn[k])
+				if d >= 0.0:
+					bv.append(pv[k])
+					bn.append(pn[k])
+				if d * e < 0.0:
+					var s := d / (d - e)
+					var x := pv[k].lerp(pv[q], s)
+					var n := pn[k].lerp(pn[q], s)
+					av.append(x)
+					an.append(n)
+					bv.append(x)
+					bn.append(n)
+			_fan(vs, ns, av, an)
+			pv = bv
+			pn = bn
+			i += 1
+		_fan(vs, ns, pv, pn)
+	var bones := PackedInt32Array()
+	var ws := PackedFloat32Array()
+	bones.resize(vs.size() * 4)
+	ws.resize(vs.size() * 4)
+	for i in vs.size():
+		var x := vs[i][ax]
+		var k := clampi(xs.bsearch(x, false) - 1, 0, xs.size() - 2)
+		var w := smoothstep(xs[k], xs[k + 1], x)
+		bones[i * 4] = k
+		bones[i * 4 + 1] = k + 1
+		ws[i * 4] = 1.0 - w
+		ws[i * 4 + 1] = w
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = vs
+	a[Mesh.ARRAY_NORMAL] = ns
+	a[Mesh.ARRAY_BONES] = bones
+	a[Mesh.ARRAY_WEIGHTS] = ws
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return mesh
+
+
+static func _fan(vs: PackedVector3Array, ns: PackedVector3Array, v: Array[Vector3], n: Array[Vector3]) -> void:
+	for k in range(1, v.size() - 1):
+		vs.append_array(PackedVector3Array([v[0], v[k], v[k + 1]]))
+		ns.append_array(PackedVector3Array([n[0].normalized(), n[k].normalized(), n[k + 1].normalized()]))
+
+
+## puts the bones where the pieces are. between: where they are drawn, not where the solver has them
+static func sway(l: M.Live, between: bool) -> void:
+	var k := l.bones
+	if l.segs.is_empty(): # it is stiff now
+		for i in k.get_bone_count():
+			k.reset_bone_pose(i)
+		return
+	var main := l.body
+	var ax: int = main.bx
+	var u := Vector3.RIGHT if ax == 0 else Vector3.BACK
+	var q0: Quaternion = (main.sq if between else main.q).inverse()
+	var p0: Vector3 = main.sp if between else main.p
+	var ps := PackedVector3Array()
+	var qs: Array[Quaternion] = []
+	for b in l.segs:
+		ps.append(q0 * ((b.sp if between else b.p) - p0) + main.off)
+		qs.append((q0 * (b.sq if between else b.q)).normalized())
+	var n := ps.size()
+	for i in n:
+		_bone(k, i * 2 + 1, ps[i], qs[i])
+		if i < n - 1: # the curve through both middles, not the corner between them
+			var a := l.segs[i].bl * .5
+			var c := l.segs[i + 1].bl * .5
+			var x := ps[i] + qs[i] * (u * a)
+			var y := ps[i + 1] - qs[i + 1] * (u * c)
+			_bone(k, i * 2 + 2, (x + y) * .5 + (qs[i + 1] * u * c - qs[i] * u * a) * .25 - (qs[i + 1] * u + qs[i] * u) * (c - a) * .125, qs[i].slerp(qs[i + 1], .5))
+	_bone(k, 0, ps[0] - qs[0] * (u * l.segs[0].bl * .5), qs[0])
+	_bone(k, n * 2, ps[n - 1] + qs[n - 1] * (u * l.segs[n - 1].bl * .5), qs[n - 1])
+
+
+static func _bone(k: Skeleton3D, i: int, p: Vector3, q: Quaternion) -> void:
+	k.set_bone_pose_position(i, p)
+	k.set_bone_pose_rotation(i, q)
+
+
 static func _shade(c: int, k: float) -> int:
 	var x := Color.hex((c << 8) | 0xff) * k
 	return int(clampf(x.r, 0, 1) * 31) * 8 << 16 | int(clampf(x.g, 0, 1) * 31) * 8 << 8 | int(clampf(x.b, 0, 1) * 31) * 8
