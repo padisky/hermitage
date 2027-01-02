@@ -60,12 +60,167 @@ static func _edge(by: Dictionary, f, deep: float) -> Dictionary:
 	return w
 
 
+## everything that is nailed to this part and moves along with it: the log behind the blade, the axle, the other arms
+static func _ram(g, l: M.Live) -> Array:
+	var all: Array = M.solids(l).duplicate()
+	var i := 0
+	while i < all.size():
+		for j in g.sim.joints:
+			if j.kind == "nail" and not j.dead and (j.a == all[i] or j.b == all[i]):
+				var o: S.Body = j.b if j.a == all[i] else j.a
+				if o.im > 0.0 and not o.part and not all.has(o):
+					all.append(o)
+		i += 1
+	return all
+
+
+## twice the force that is in all this, J
+static func _swing(all: Array) -> float:
+	var e := 0.0
+	for b: S.Body in all:
+		if b.im > 0.0:
+			e += b.v.length_squared() / b.im
+			var w := b.q.inverse() * b.w
+			for i in 3:
+				if b.ii[i] > 0.0:
+					e += w[i] * w[i] / b.ii[i]
+	return e
+
+
+## what went into him is gone from everything that hangs on the blade. In the middle of a step the solver would not listen
+static func _brake(f, all: Array, e: float) -> void:
+	var k := sqrt(maxf(0.0, 1.0 - 2.0 * e / maxf(1.0, _swing(all))))
+	f.soon.append({t = 0.0, f = func():
+		for b in all:
+			if not b.gone:
+				b.v *= k
+				b.w *= k})
+
+
+## Looks one step ahead where an edge or a point will be. Once a thin blade touches somebody it is too late: the solver pushes
+## it out sideways, where it is thinnest, and it slides off him instead of going in
+static func ahead(g, all: Array, dt: float) -> void:
+	for l: M.Live in g.mach.live.values():
+		if not l.p.has("blade") or not l.body or l.body.im == 0.0:
+			continue
+		var half := M.Flex.length_of(l.p) * .5
+		for f in all:
+			if not f.on or f.blend > 0.0 or l.body.p.distance_to(f.pos() + Vector3(0, f.C.hip, 0)) > half + f.C.size * 2.2:
+				continue
+			if not _point(g, f, l, half, dt):
+				_edges(g, f, l, dt)
+
+
+static func _past(f, p, s: S.Body, at: Vector3) -> Vector3:
+	return s.vel_at(at - s.p) - (p.b.v if f.rag or not p.b.root else f.root.v)
+
+
+static func _open(f, p, s: S.Body) -> bool:
+	return p.b and not p.gone and not p.loose and p.cool <= f.sim.time and f.been.get(s, 0.0) <= f.sim.time
+
+
+## the point of a long blade goes in like a spear
+static func _point(g, f, l: M.Live, half: float, dt: float) -> bool:
+	if l.p.blade != "long":
+		return false
+	var s: S.Body = M.solids(l)[-1]
+	var tip := s.to_w(Vector3(half, 0, 0) - s.off)
+	var best := {}
+	for p in f.P.values():
+		if not _open(f, p, s):
+			continue
+		var v := _past(f, p, s, tip)
+		if v.length() < 1.5 or (s.q.inverse() * v.normalized()).x < .75:
+			continue
+		for i in p.b.ca.size():
+			var a: Vector3 = p.b.to_w(p.b.ca[i])
+			var b: Vector3 = p.b.to_w(p.b.cb[i])
+			var to := tip + v * dt * 1.25
+			var st := S.seg_seg(tip, to, a, b)
+			var q := tip + (to - tip) * st.x
+			var off := q.distance_to(a + (b - a) * st.y)
+			if off < p.b.cr[i] and (best.is_empty() or off < best.off):
+				best = {off = off, p = p, v = v, pt = q}
+	if best.is_empty() or f._shield_stops(s, best.pt):
+		return false
+	return stab(g, f, l, s, best.p, best.pt, best.v)
+
+
+static func stab(g, f, l: M.Live, s: S.Body, p, pt: Vector3, rel: Vector3) -> bool:
+	var v := rel.length()
+	var way := rel / v
+	var ram := _ram(g, l)
+	var m := maxf(minf(M.weight(l), 25.0), _swing(ram) / (v * v))
+	if .5 * m * v * v < f.C.min * .4:
+		return false
+	var w: Dictionary = R.STAB.w.duplicate()
+	w.M = f.C.M
+	w.tough = f.tough
+	w.max = M.Flex.length_of(l.p) * .9
+	w.R = sqrt(l.p.t * l.p.t2 * .55 / PI) / 100.0
+	Mind.hit_by(f, s, g)
+	var h: Dictionary = f.strike_at(p, pt, w, m, v, p.b.to_l(pt).z, (p.b.q * Vector3.RIGHT).dot(way) > .2)
+	h.edged = false
+	h.stuck = h.pierced and h.depth > .1
+	f.land(p, s, l.p, pt, way, m, v, h, {full = false, sharp = true, by_hand = false, way = way, r = w.R})
+	for b in M.solids(l):
+		f.been[b] = g.sim.time + .4
+		f._ignore_all(b)
+	f.soon.append({t = g.sim.time + .5, f = func(): M.Blades.part_ways(g, f, l)})
+	if not h.stuck:
+		_brake(f, ram, h.E0 - h.left)
+	return true
+
+
+## as long as it sticks in him it does not push him away, and afterwards only once it is out of him
+static func part_ways(g, f, l: M.Live) -> void:
+	var all: Array = M.solids(l)
+	if g.sim.joints.any(func(j): return j.kind == "stab" and not j.dead and j.a in all and j.b.part and j.b.part.who == f):
+		f.soon.append({t = g.sim.time + .5, f = func(): M.Blades.part_ways(g, f, l)})
+		return
+	for b in all:
+		for q in f.P.values():
+			if q.b and not b.gone:
+				g.sim.meet_again(b, q.b)
+
+
+## the edges of a long blade, or the one of an axe, that come at him sideways
+static func _edges(g, f, l: M.Live, dt: float) -> void:
+	for s: S.Body in M.solids(l):
+		if s.bo.is_empty() and s.ca.is_empty():
+			continue
+		var h: Vector3 = s.bh[0] if s.bo.size() > 0 else Vector3(.1, .02, .05)
+		var long: bool = l.p.blade == "long"
+		var a := s.to_w(Vector3(-h.x, 0, 0) if long else Vector3(h.x, 0, -h.z))
+		var b := s.to_w(Vector3(h.x, 0, 0) if long else Vector3(h.x, 0, h.z))
+		for p in f.P.values():
+			if not _open(f, p, s):
+				continue
+			for i in p.b.ca.size():
+				var c: Vector3 = p.b.to_w(p.b.ca[i])
+				var st := S.seg_seg(a, b, c, p.b.to_w(p.b.cb[i]))
+				var x := a + (b - a) * st.x
+				var to: Vector3 = c + (p.b.to_w(p.b.cb[i]) - c) * st.y - x
+				var gap: float = to.length() - p.b.cr[i] - (h.z if long else .01)
+				var v := _past(f, p, s, x)
+				if gap > v.length() * dt * 1.25 or v.dot(to.normalized()) < maxf(1.0, gap / dt * .8):
+					continue
+				var pt: Vector3 = x + to.normalized() * maxf(0.0, to.length() - p.b.cr[i])
+				var by := tool(s, pt, v)
+				if by and by.k != "spear" and not f._shield_stops(s, pt) and cut(f, s, p, pt, by, v):
+					return
+
+
 ## A blade of a machine meets this part of somebody. Returns true: it goes on through, it does not push him like a beam
 static func cut(f, a: S.Body, p, pt: Vector3, by: Dictionary, rel: Vector3) -> bool:
 	var d := rel.normalized()
 	var l: M.Live = f.g.mach.live.get(int(a.pt.get("id", -1)))
+	if by.k == "spear" and l and l.p.blade == "long":
+		return stab(f.g, f, l, M.solids(l)[-1], p, pt, rel)
 	var m := minf(M.weight(l) * .8 if l and a.sub else 1.0 / S.w_at(a, pt - a.p, d), 25.0) if a.im > 0.0 else 25.0
 	var v := rel.length()
+	var ram := _ram(f.g, l) if l and a.im > 0.0 else []
+	m = maxf(m, _swing(ram) / (v * v))
 	var e := .5 * m * v * v
 	if e < 14.0:
 		return false
@@ -83,8 +238,7 @@ static func cut(f, a: S.Body, p, pt: Vector3, by: Dictionary, rel: Vector3) -> b
 						how.call(s, q.b)
 		f.soon.append({t = 0.0, f = func(): each.call(f.sim.pass_through)})
 		f.soon.append({t = f.sim.time + .35, f = func(): each.call(f.sim.meet_again)})
-	var back := d * -a.m * v * (.1 if h.severed else .35)
-	f.soon.append({t = 0.0, f = func(): f.sim.vpush(a, pt - a.p, back)}) # in the middle of a step the solver would not listen
+	_brake(f, ram, h.E0 - h.left)
 	return true
 
 

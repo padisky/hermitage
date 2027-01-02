@@ -9,9 +9,9 @@ const Mo := preload("res://scripts/models.gd")
 ## might: how strong he is for it, fast: how quick on his feet
 const KINDS := {
 	"": {n = 40, heads = ["young", "old", "scarred", "broken"], might = 1.0, fast = 1.0},
-	muscular = {n = 20, heads = ["broken", "scarred"], sh = .297, leg = .116, wide = .125, might = 1.3, fast = 1.0},
-	skinny = {n = 22, heads = ["gaunt", "old"], sh = .199, leg = .08, wide = .09, might = .8, fast = 1.05},
-	fat = {n = 18, heads = ["fat"], sh = .302, leg = .14, wide = .15, might = 1.05, fast = .82},
+	"muscular": {n = 20, heads = ["broken", "scarred"], sh = .297, leg = .116, wide = .125, might = 1.3, fast = 1.0},
+	"skinny": {n = 22, heads = ["gaunt", "old"], sh = .199, leg = .08, wide = .09, might = .8, fast = 1.05},
+	"fat": {n = 18, heads = ["fat"], sh = .302, leg = .14, wide = .15, might = 1.05, fast = .82},
 }
 static var only := "any" ## a test that needs everybody to be alike puts one of the names here
 static var _made := {}

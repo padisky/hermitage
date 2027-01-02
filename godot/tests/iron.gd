@@ -1,6 +1,6 @@
 extends SceneTree
 ## Iron gives way and stays bent, and the blades you can build cut.
-## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [wall] [bench] [whirl] [foes]
+## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [wall] [bench] [whirl] [foes] [ram]
 ## -- make  writes the ready-made "Saw bench" and "Whirling blades" again
 ## Pictures, with a window: -- pics <folder> [names]
 
@@ -73,14 +73,14 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "wall", "bench", "whirl", "foes"]:
+	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "wall", "bench", "whirl", "foes", "ram"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
 
 
-func crook() -> float:
-	return M.Flex.crook(live())
+func crook(id := 9) -> float:
+	return M.Flex.crook(live(id))
 
 
 ## it carries a heavy thing without a sign, under a heavier one it sinks, and stays sunk when that is gone
@@ -467,6 +467,50 @@ func _whirl() -> void:
 	ok("the whirling blades turn by hand and hold together", at[-1] > 5.0 and all == 4, "rad/s every second: %s, %d blades, worn %s" % [at, all, worn()])
 
 
+## the ready-made log on chains with a blade at its front end, the way the owner built it
+func ram_bench(low: float) -> Dictionary:
+	g.stop()
+	var d: Dictionary = g.ed.ready_made["Swinging log"].duplicate(true)
+	d.links.pop_back() # nothing holds it back
+	d.parts = d.parts.filter(func(p): return int(p.id) < 9)
+	for p in d.parts:
+		for e in ["a", "b"]:
+			p[e][1] -= low if p[e][1] > 0.0 else 0.0
+		if p.k == "log":
+			p.sharp = 0
+	for q in d.links:
+		for x in q.get("nodes", [q]):
+			x.at[1] -= low
+	g.mach.from_text(JSON.stringify(d))
+	g.rebuild()
+	var b: Dictionary = g.ed.make("blade", Vector3(-1.8, 4.1 - low, 0), Vector3(-.6, 4.1 - low, 0))
+	go()
+	return b
+
+
+func _ram() -> void:
+	for who in ["troll", "man", "knight"]:
+		var b := ram_bench(0.0 if who == "troll" else 1.15) # for a man it hangs lower
+		var f = g.call_troll() if who == "troll" else g.call_man("" if who == "man" else "knight", true)
+		if who == "man":
+			for k in f.worn.keys():
+				f.strip(k)
+		f.brain = {dummy = true}
+		f.place(Vector3(1.1, 0, 0), PI)
+		var most := 0.0
+		var said := []
+		for i in 110:
+			if not f.rag and said.size() < 2: # he stays where he is until it has hit him
+				f.root.p = Vector3(1.1, 0, 0)
+				f.root.v = Vector3.ZERO
+			ticks(1)
+			if live(int(b.id)):
+				most = maxf(most, crook(int(b.id)))
+			if said.is_empty() or said[-1] != g.hud.last():
+				said.append(g.hud.last())
+		ok("a blade on a swinging log goes into the %s" % who, (f.bleed > .1 or f.dead) and most < .1, "bleed %.2f, dead %s, crook %.2f m, %s" % [f.bleed, f.dead, most if live(int(b.id)) else 9.0, said.slice(1)])
+
+
 ## everybody against the blades and against the saw
 func _foes() -> void:
 	for kind in ["man", "troll", "skeleton", "goblin"]:
@@ -565,6 +609,21 @@ func _pics(to: String, names: Array) -> void:
 				go()
 				ticks(5)
 				see(Vector3(-1.6, 2.3, -3.6), Vector3(-1.0, 1.7, -.8))
+			"ram":
+				ram_bench(0.0)
+				var f = g.call_troll()
+				f.brain = {dummy = true}
+				f.place(Vector3(1.1, 0, 0), PI)
+				var k := 0
+				while f.bleed <= 0.0 and k < 110:
+					f.root.p = Vector3(1.1, 0, 0)
+					f.root.v = Vector3.ZERO
+					ticks(1)
+					k += 1
+				for n_ in ["ram_0", "ram_1", "ram_2"]:
+					ticks(9 if n_ != "ram_2" else 90)
+					see(f.P.chest.tf.origin + Vector3(.6, .9, 3.4), f.P.chest.tf.origin)
+					await shot(n_)
 			"ready":
 				for x in ["Saw bench", "Whirling blades"]:
 					g.stop()

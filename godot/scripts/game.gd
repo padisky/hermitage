@@ -645,6 +645,7 @@ func play() -> void:
 	_met.clear()
 	sim.watch = true
 	hold = {}
+	cranking = {}
 	tuck = 0.0
 	throwing = false
 	throw_off = false
@@ -979,6 +980,7 @@ func tick(dt: float) -> void:
 		f.apply()
 	_bite(dt)
 	M.Flex.step(mach, dt)
+	M.Blades.ahead(self, all, dt)
 	sim.simulate(dt)
 	for f in all:
 		if not f.rag:
