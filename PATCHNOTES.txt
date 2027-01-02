@@ -470,17 +470,18 @@ CHANGED
 #35 - 2 January 2027 - Right through
 ==============================================================================
 NEW
-- What goes in fast enough comes out again. A spear, a sword or a splintered beam
-  that goes right through leaves a torn wound on the other side
+- What goes in fast enough comes out again. A spear or a sword that goes right
+  through leaves a torn wound on the other side
 - Speed decides what becomes of a thrown spear: it stays inside, it sticks out of
   his back, or it flies on behind him
-- Thick things leave a real hole. Send a sharpened log through a troll and you can
-  see the forest through it. It goes through clothes and armour too
+- Thick things leave a real hole, sharpened logs and broken beams alike. Send a log
+  through a troll and you can see the forest through it. The hole goes through
+  clothes and armour too
 - A log that only just gets through stays in the hole, and goes down with the troll
 - A log thicker than the man it hits leaves no hole. It tears him apart
 CHANGED
 - Pointed logs push the way they point, so they go in deeper than before
-- Thick things can snap a spine. Until now it stopped even the fastest log
+- Thick things can snap a spine. Until now it stopped even very fast logs
 - What goes through somebody loses speed
 FIXED
 - The point of a thrown spear could show on the other side without a wound there

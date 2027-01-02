@@ -48,7 +48,7 @@ Works:
 - Breaking wood: `timber.gd` draws it, torn along the grain, with notches from blades, dents and cracks. Walls and platforms break plank by plank where they are hit (`grid()`, `_harm_cells()`, `_hole()` in machine.gd; `CELL` says how tough one plank is). What is left weighs less, lets go of ropes and nails that sat on the broken planks, burns on, and falls when it is cut off below. Stone walls lose stones the same way. Splinters fly and lie about for 80 s (`slivers()` in fx.gd). `tests/wood.gd` checks it
 - Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). `tests/scraps.gd` checks it
 - Heads break where they are hit (`skull.gd`): a hole with its own shape every time, its size follows the blow, brain in the crown, meat and teeth in the face (`bowl()` in models.gd). Three times the bursting force in one blow (`BLAST`), or a third break, and the whole head is gone. A broken head stays on the neck
-- Right through (`pierce.gd`): a spear, sword or splinter that gets through leaves a torn wound on the other side. Speed decides: it stays inside, stands out of the back, or flies on. From 9 cm thick it is a hole you can look through, in skin, clothes and armour, on men and the troll. A log that only just gets through stays in it. One thicker than a man bursts him. `tests/pierce.gd` checks it
+- Right through (`pierce.gd`): a spear or sword that gets through leaves a torn wound on the other side. Speed decides: it stays inside, stands out of the back, or flies on. From 9 cm thick (logs, broken beams) it is a hole you can look through, in skin, clothes and armour, on men and the troll. A log that only just gets through stays in it. One thicker than a man bursts him. `tests/pierce.gd` checks it
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
@@ -70,6 +70,7 @@ Known problems:
 - Guards do not use holes you make, only the gate and the old gap
 - The ready-made machines are too weak to get a log right through a troll. By hand it takes strength 20 and a sharpened log of 20 cm, 2 m long
 - What flies at a hole still hits the body there. A log through the head or a limb takes it off, it leaves no hole
+- Without `hermitage.dll` the slow physics gives a script error (`depth_of()` in solver.gd). In the full `test_play.gd` a broken arm swings a little too long (1.10, limit 1.0), alone it passes. The owner knows both and does not want them fixed now
 - Goblins live nowhere in the valley yet. Their skirt is stiff, their face does not move, they cannot climb, throw or carry things off. They sometimes stab each other in the crush
 - The skeleton's bite often does nothing through leather, so the bite parts of `tests/bones.gd` fail about every second run
 - Walking and winding up are still animated, only what strikes and what is struck is physical. The troll's grab and a man's own recoil are not worked out by weight yet
@@ -93,6 +94,11 @@ Next:
 - Blender (for the `tools/cut_*.py` scripts): `C:/Program Files/Blender Foundation/Blender 3.5/blender.exe -b --factory-startup -Y -P <script> -- <fbx> <out.json>`, then `tools/build_model.gd` writes the `.res`
 - Give every Godot call a `timeout` of about 50 s, and run the parts of a slow test side by side (at most 6 at once). Measure speed (`tests/bench.gd`) alone
 - Harmless lines: `Parameter "m" is null ... mesh_get_surface_count`, `leaked`, `resources still in use`, and the crash when a test quits
+
+## In a cloud session (Linux, no graphics card, gone when the session ends)
+- Godot 4.2.2 for Linux comes from its GitHub releases. Work in a copy outside the repository: importing writes about 150 `.import` files into `sounds/`
+- The dll is for Windows only. For the fast physics build `solver.cpp` with g++ in that copy (there `static alignas(8)` must read `alignas(8) static`) and add a `linux.x86_64` line to `hermitage.gdextension`. The owner does not want this in the project for now
+- Pictures: install `mesa-vulkan-drivers`, then `xvfb-run` with `--fixed-fps 60`. How it feels and how fast it runs only the owner's PC can tell
 
 ## Files of the Godot version
 `godot/README.md` lists every script, every test with its command, and what to know before changing something. Read the part you need.
