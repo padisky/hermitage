@@ -74,7 +74,7 @@ func _ready() -> void:
 	_build_left()
 	_build_right()
 	_build_me()
-	var keys := Ui.keys([["WASD", "move"], ["Shift", "sprint"], ["Ctrl", "sneak"], ["Space", "jump"], ["E", "take"], ["Mouse + click", "strike from that side"], ["Wheel up", "stab"], ["Wheel down", "from above"], ["Hold right click", "move your shield"], ["Q", "kick"], ["C", "push"], ["Hold G", "throw"], ["Shift + G", "throw shield"], ["H", "bandage"], ["J", "splint"], ["N", "sleep by a fire"], ["B", "first person"], ["F", "crank"], ["Shift + F", "crank back"], ["X", "drop weapon"], ["Shift + X", "drop shield"], ["R", "put away, draw"], ["T", "torch"], ["Hold Z", "earth on a fire"], ["1 2 3 4 5", "foes"], ["V", "insides"], ["L", "lantern"], ["F1", "old or new look"], ["Tab", "free mouse"], ["Esc", "build"]])
+	var keys := Ui.keys([["WASD", "move"], ["Shift", "sprint"], ["Ctrl", "sneak"], ["Space", "jump"], ["E", "take"], ["Mouse + click", "strike from that side"], ["Wheel up", "stab"], ["Wheel down", "from above"], ["Hold right click", "move your shield"], ["Q", "kick"], ["C", "push"], ["Hold G", "throw"], ["Shift + G", "throw shield"], ["H", "bandage"], ["J", "splint"], ["K", "repair hammer"], ["N", "sleep by a fire"], ["B", "first person"], ["F", "crank"], ["Shift + F", "crank back"], ["X", "drop weapon"], ["Shift + X", "drop shield"], ["R", "put away, draw"], ["T", "torch"], ["Hold Z", "earth on a fire"], ["1 2 3 4 5", "foes"], ["V", "insides"], ["L", "lantern"], ["F1", "old or new look"], ["Tab", "free mouse"], ["Esc", "build"]])
 	_root.add_child(keys)
 	_inv.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_inv.offset_left = 306
@@ -152,7 +152,7 @@ func _build_left() -> void:
 	var a := ["none", "leather", "chain", "plate"]
 	var w: Array = R.WEAPONS.keys()
 	v.add_child(Ui.pick("Armour", ["None", "Leather", "Chain", "Plate"], 1, func(i): g.dress_me(a[i])))
-	v.add_child(Ui.pick("Weapon", w.map(func(x): return x.capitalize()), w.find("sword"), func(i): g.me.give_arm("" if i == 0 else w[i])))
+	v.add_child(Ui.pick("Weapon", w.map(func(x): return x.capitalize()) + ["Repair hammer"], w.find("sword"), func(i): g.me.give_arm("" if i == 0 else g.R.mender() if i == w.size() else w[i])))
 	v.add_child(Ui.pick("Shield", ["None", "Buckler", "Round", "Kite"], 2, func(i): g.me.give_shield(["", "buckler", "round", "heater"][i])))
 	v.add_child(Ui.text("Test my attributes", Ui.BONE))
 	var s := Ui.slider("Strength", [.3, 20.0, .05], g.my_str, func(x): return "%.1f×, lifts %d kg" % [x, int(60.0 * pow(x, 1.2))], func(x):

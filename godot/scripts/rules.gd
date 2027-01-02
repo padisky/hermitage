@@ -95,6 +95,14 @@ static func arm_item(k: String, cut := Vector2(0, 1), c := 0) -> Dictionary:
 	return p
 
 
+## the hammer that mends machines, see mend.gd
+static func mender() -> Dictionary:
+	var p := arm_item("hammer")
+	p.mend = true
+	p.name = "repair hammer"
+	return p
+
+
 ## a weapon breaks in two: [what stays at the grip, what falls off]. A piece too small to use is {}
 static func halves(p: Dictionary) -> Array:
 	var cut: Vector2 = p.get("cut", Vector2(0, 1))

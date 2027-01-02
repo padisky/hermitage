@@ -577,7 +577,7 @@ static func _part(p: Dictionary, cuts := []) -> Node3D:
 			else:
 				Timber.shard(g, p)
 		"spear", "sword", "knife", "axe", "mace", "torch", "hammer", "crowbar":
-			weapon(g, p.k)
+			weapon(g, p.k, p.get("mend", false))
 			if p.has("cut"):
 				_cut_weapon(g, p)
 		"stick":
@@ -912,7 +912,7 @@ static func rock(sd: int) -> ArrayMesh:
 
 # ---------------------------------------------------------------- weapons, the point along +X
 
-static func weapon(g: Node3D, k: String) -> void:
+static func weapon(g: Node3D, k: String, mends := false) -> void:
 	var steel := mat(0xb9c0c6, "metal")
 	var hilt := mat(0x3a2a1e)
 	match k:
@@ -937,6 +937,13 @@ static func weapon(g: Node3D, k: String) -> void:
 			for i in 6:
 				add(g, box(.12, .06, .014), steel, Vector3(.28, cos(i * TAU / 6) * .065, sin(i * TAU / 6) * .065), Vector3(i * TAU / 6, 0, 0))
 		"hammer":
+			if mends: # a heavy smith's hammer with a red grip
+				add(g, cyl(.016, .019, .42, 8), mat(0x6b4a2c), Vector3.ZERO, LIE)
+				add(g, cyl(.021, .021, .13, 8), mat(0x8a2f22, "cloth"), Vector3(-.13, 0, 0), LIE)
+				add(g, box(.05, .15, .05), mat(0x8c8f93, "metal"), Vector3(.18, 0, 0))
+				for s in [-1.0, 1.0]:
+					add(g, box(.058, .022, .058), steel, Vector3(.18, s * .078, 0))
+				return
 			add(g, cyl(.014, .018, .42, 8), mat(0x7a5836), Vector3.ZERO, LIE)
 			add(g, box(.034, .07, .034), mat(0x5d6268, "metal"), Vector3(.18, .012, 0))
 			add(g, box(.042, .022, .042), steel, Vector3(.18, .055, 0))

@@ -32,6 +32,8 @@ class Live: ## one part while the machine exists
 	var tears := false
 	var kerfs: Array = [] ## where a saw is on its way through: [{at, deep, u}]
 	var felt_by := {} ## a blade: what it cut just now -> until when it lets go of it
+	var beaten := 0 ## bent iron: so many blows of the repair hammer it has had
+	var beat := 0 ## and for so many more ticks it still gives way, see mend.gd
 	var bent: Array = [] ## iron that is bent and one stiff body again: where its pieces are, [{off, bl, p, q}]
 	var shown_p := Vector3.INF
 	var shown_q := Quaternion.IDENTITY
@@ -56,6 +58,7 @@ var made := Callable() ## (Live) called for every new part, so the game can draw
 var lost := Callable() ## (Live)
 var parted := Callable() ## (Rope, Body): a rope loses its hold because this body is gone
 var _piece := 1000000
+var origin := {} ## the number of a broken piece -> the part of the plan it comes from
 # what the last blow did, for whoever struck it
 var took := 0.0 ## the J it took to break something
 var bit := 0.0 ## how much of a part, or of one plank, is broken now
@@ -813,6 +816,8 @@ func _live(p: Dictionary, b: S.Body, cuts := [], cells := PackedFloat32Array(), 
 	if p.has("kink"):
 		Iron.kinked(l)
 	live[int(p.id)] = l
+	if p.has("was"):
+		origin[int(p.id)] = origin.get(int(p.was), int(p.was))
 	if made.is_valid():
 		made.call(l)
 	return l
@@ -925,6 +930,7 @@ func compile(s: S) -> void:
 	loose_t = 0.5
 	var bends := Flex.choose(self) if limber else {}
 	live = {}
+	origin = {}
 	live_links.clear()
 	turning.clear()
 	for p in parts:

@@ -10,6 +10,7 @@ const Mind := preload("res://scripts/mind.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Wi := preload("res://scripts/wield.gd")
 const Heft := preload("res://scripts/heft.gd")
+const Mend := preload("res://scripts/mend.gd")
 const Land := preload("res://scripts/land.gd")
 const Vale := preload("res://scripts/vale.gd")
 const Camp := preload("res://scripts/camp.gd")
@@ -653,6 +654,7 @@ func play() -> void:
 	throw_off = false
 	bands = 3
 	splints = 1
+	_was_arm = {}
 	fallen = false
 	noises = []
 	heard = []
@@ -982,6 +984,7 @@ func tick(dt: float) -> void:
 		f.pose(dt)
 		f.apply()
 	_bite(dt)
+	Mend.step(self)
 	M.Flex.step(mach, dt)
 	M.Blades.ahead(self, all, dt)
 	sim.simulate(dt)
@@ -1480,6 +1483,12 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 	var v := tl.at(pt)
 	var n := axis if a.dir.z > 0.0 or v.length() < .5 else v.normalized()
 	var e := energy(tl, pt, v)
+	if f == me and f.arm_p.get("mend", false):
+		a.done.append(l)
+		f.halt(.05)
+		a.frz = .05
+		tl.push(pt, -v * 1.2 / tl.give(pt, n))
+		return _mends(l, pt)
 	if l.p.get("what", "") == "half":
 		a.done.append(l)
 		f.halt(.05)
@@ -1518,8 +1527,44 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 		hud.tip("The %s: %d%% broken" % [M.name_of(l.p), int(l.dam * 100)])
 
 
+## the repair hammer lands. l: on what, or null when it hit the air where something is missing
+func _mends(l: M.Live, pt: Vector3) -> void:
+	var t := Mend.blow(self, l, pt, Mend.REACH if l else 4.0)
+	if t == "":
+		if l:
+			sfx.play("metal", .25, pt, 1.4)
+			hud.tip("Nothing is broken here")
+		return
+	sfx.play("metal", .6, pt, randf_range(1.1, 1.3))
+	_thump({k = "beam", mat = "Oak", t = 14, a = [0, 0, 0], b = [1, 0, 0]}, .6, pt)
+	fx.chips(pt, 8, Color(1, .8, .4), 2.6, true)
+	hud.tip(t)
+
+
+var _was_arm := {} ## what was in your hand before you took the repair hammer
+
+## K: the repair hammer comes into your hand, and goes again
+func mender() -> void:
+	if me.dead or me.rag or not me.act.is_empty() or throwing:
+		return
+	if not hold.is_empty() or not cranking.is_empty():
+		return hud.tip("Your hands are full")
+	if me.arm_p.get("mend", false):
+		me.give_arm(_was_arm.get("p", {}))
+		me.arm_dam = _was_arm.get("dam", 0.0)
+		if _was_arm.get("gore", 0.0) > 0.0:
+			me.bloody(_was_arm.gore)
+		_was_arm = {}
+		return hud.tip("You put the repair hammer away")
+	_was_arm = {p = me.arm_p, dam = me.arm_dam, gore = me.gore}
+	me.give_arm(R.mender())
+	hud.tip("Repair hammer: every blow mends what it hits, or the nearest broken thing")
+
+
 ## ropes, levers and pulleys are thin: your blade is checked against them separately
 func _hit_lines(f: F, tl: Wi.Tool, a: Vector3, b: Vector3) -> bool:
+	if f.arm_p.get("mend", false):
+		return false
 	var k: String = f.act.k
 	for r in sim.ropes:
 		if r.dead or r.open:
@@ -1716,6 +1761,9 @@ func _tired(x: float) -> void:
 
 
 func _you(dt: float) -> void:
+	if me.act.has("W") and me.arm_p.get("mend", false) and me.act.t > me.act.W.hit and me.act.done.is_empty(): # it hit nothing. Is something missing here?
+		me.act.done.append(null)
+		_mends(null, me.pos() + Vector3(0, 1.1, 0) + look_dir() * 1.2)
 	me.vitals(dt)
 	me.bleed_out(dt)
 	if me.dead:
@@ -1922,7 +1970,8 @@ func attack(stab := false, held := false) -> void:
 	var k := me.arm if me.arm != "" else "fist"
 	var d := _pick_dir(k, stab)
 	var w: Dictionary = me.gun(d.z > 0.0)
-	_tired(w.cost)
+	if not me.arm_p.get("mend", false): # it costs nothing yet
+		_tired(w.cost)
 	me.start_blow(k, d, w, (1.4 if me.rip > sim.time else 1.0) * (1.0 - .12 * minf(1.0, me.worn_kg() / 40.0)))
 	me.act.held = held
 	me.rip = 0.0
@@ -2924,6 +2973,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE: jump()
 			KEY_H: bandage()
 			KEY_J: splint()
+			KEY_K: mender()
 			KEY_N: sleep()
 			KEY_B: eyes()
 			KEY_L: look.put("lamp", not look.set_.lamp)
