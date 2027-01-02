@@ -130,6 +130,11 @@ func _judge() -> void:
 		var c: String = l.get("col", "none")
 		if c != "none" and not opens.has(c):
 			_add("Nothing opens %s. Add a %s lever or plate." % [c, c])
+	for l in _m.links:
+		if not l.has("nodes") and l.k == "nail" and l.get("col", "none") == "none":
+			var hub := _m.part(l.p) if M.spins(_m.part(l.p)) else _m.part(l.q)
+			if M.spins(hub) and _m.jammed(hub.id):
+				_add("The %s cannot turn: it is nailed to something that stands still. Erase that nail, or click it with the Hinge tool." % M.name_of(hub))
 	for p in _m.parts:
 		if p.k == "axle" and Sh.holders(_m, p).is_empty():
 			_add("The %s is not held by anything, so it will fall. Let it pass through a beam or a wall." % M.name_of(p))

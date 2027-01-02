@@ -58,12 +58,23 @@ static func middle(m: M, ids: Array) -> Vector3:
 	return bounds(m, ids).get_center()
 
 
-## what sits on these parts comes along. The legs of a platform do not: they stretch
+## what sits on these parts comes along, and what turns with a gear or axle among them. The legs of a platform do not: they stretch
 static func kids(m: M, ids: Array) -> Dictionary:
 	var g := {}
 	for i in ids:
 		g[int(i)] = true
+	var hubs := {}
+	for l in m.links:
+		if not l.has("nodes"):
+			for i in [int(l.p), int(l.q)]:
+				if M.spins(m.part(i)):
+					hubs[i] = true
 	for n in 5:
+		for i in hubs:
+			if g.has(i) and not m.jammed(i):
+				for x in m.riders(i):
+					if M.solid(m.part(x)):
+						g[x] = true
 		for p in m.parts:
 			if not p.get("leg", false) and (g.has(num(p, "on")) or g.has(num(p, "shaft"))):
 				g[int(p.id)] = true
@@ -105,7 +116,7 @@ static func move_set(m: M, ids: Array, d: Vector3, stretch := true) -> Array:
 			var id := int(o.id)
 			var out := joints.filter(func(k): return (int(k.p) == id or int(k.q) == id) and not g.has(_other(k, id)))
 			if not o.get("dug", false) and out.is_empty():
-				if x.k == "platform" and M.centre(o).y > M.v(x.a).y:
+				if x.k == "platform" and not M.spins(o) and M.centre(o).y > M.v(x.a).y:
 					g[id] = true
 					g = kids(m, g.keys())
 					again = true
@@ -198,7 +209,7 @@ static func settle(m: M, ids: Array, was: Array, nail := true) -> void:
 	m.links = m.links.filter(func(l):
 		if l.has("nodes") or not int(l.p) or not int(l.q) or not (g.has(int(l.p)) or g.has(int(l.q))):
 			return true
-		var at = M.touching(m.part(l.p), m.part(l.q))
+		var at = M.join_at(m.part(l.p), m.part(l.q))
 		if at == null:
 			return false
 		if l.k == "nail":
@@ -219,6 +230,9 @@ static func settle(m: M, ids: Array, was: Array, nail := true) -> void:
 			if old.has(id) and old.has(int(q.id)) and M.touching(old[id], old[int(q.id)]) != null:
 				continue
 			m.links.append({k = "nail", p = id, q = int(q.id), at = M.arr(at), col = "none"})
+		var hub := m.hub_for(p, false)
+		if not hub.is_empty() and not (old.has(id) and old.has(hub.id) and M.touching(old[id], old[hub.id]) != null):
+			m.links.append({k = "nail", p = id, q = hub.id, at = M.arr(hub.at), col = "none"})
 
 
 ## four posts under a platform, and more under long sides if you want
@@ -244,7 +258,7 @@ static func fix_legs(m: M, p: Dictionary) -> void:
 
 static func renail(m: M, p: Dictionary) -> void:
 	var id := int(p.id)
-	m.links = m.links.filter(func(l): return l.has("nodes") or (int(l.p) != id and int(l.q) != id) or not int(l.p) or not int(l.q) or M.touching(m.part(l.p), m.part(l.q)) != null)
+	m.links = m.links.filter(func(l): return l.has("nodes") or (int(l.p) != id and int(l.q) != id) or not int(l.p) or not int(l.q) or M.join_at(m.part(l.p), m.part(l.q)) != null)
 	m.auto_nail(p)
 
 

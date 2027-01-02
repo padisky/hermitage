@@ -592,7 +592,7 @@ func _broke(j) -> void:
 		sfx.play("spring" if j.kind == "spring" else "snapchain" if j.kind == "Chain" else "snaprope", 1.0, at)
 		say("The %s snaps at %d kN." % [j.kind.to_lower(), int(j.f / 1000.0)])
 	elif j.kind != "ball" or j.bent:
-		if j.kind == "hinge" and (j.b.par == j.a or mach.turning.any(func(x): return x.has(j.b))):
+		if j.kind == "hinge" and not j.link and (j.b.par == j.a or mach.turning.any(func(x): return x.has(j.b))):
 			mach.come_off(j.b)
 		sfx.play("snapwood", minf(1.5, .75 + j.f / 60000.0), at, 1.25)
 		fx.chips(at, 14, Color(.6, .45, .28))

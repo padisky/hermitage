@@ -145,6 +145,11 @@ static func axle_n(p: Dictionary) -> Vector3:
 	return (v(p.b) - v(p.a)).normalized()
 
 
+## what turns: gears, wheels and axles
+static func spins(p: Dictionary) -> bool:
+	return p.get("k", "") in ["gear", "axle"]
+
+
 ## does this gear, wheel or other axle sit on the axle and turn with it?
 static func on_axle(ax: Dictionary, p: Dictionary) -> bool:
 	var n := axle_n(ax)
@@ -162,14 +167,20 @@ static func on_axle(ax: Dictionary, p: Dictionary) -> bool:
 	return (d - n * at).length() < .05 and at > -spare and at < long + spare
 
 
-## what an axle turns in: [[part, where]]. An empty part is the ground, for an axle that stands upright
+## what an axle turns in: [[part, where]]. An empty part is the ground, for an axle that stands upright. What is nailed to the
+## axle turns with it instead
 func bearings(ax: Dictionary) -> Array:
 	var out := []
+	var id := int(ax.get("id", 0))
+	var along := {}
+	for l in links:
+		if id > 0 and not l.has("nodes") and l.k != "hinge" and (int(l.p) == id or int(l.q) == id):
+			along[int(l.q) if int(l.p) == id else int(l.p)] = true
 	var a := v(ax.a)
 	var n := axle_n(ax)
 	var long := a.distance_to(v(ax.b))
 	for q in parts:
-		if q.k in ["beam", "log", "wall", "platform"]:
+		if q.k in ["beam", "log", "wall", "platform"] and not along.has(int(q.id)):
 			var at = touching(ax, q)
 			if at != null:
 				out.append([q, a + n * clampf((at - a).dot(n), 0.0, long)])
@@ -178,6 +189,105 @@ func bearings(ax: Dictionary) -> Array:
 		if low.y < pit_floor(low) + .08:
 			out.append([{}, low])
 	return out
+
+
+## do two gears, wheels or axles turn as one?
+static func one_axle(p: Dictionary, q: Dictionary) -> bool:
+	if p.k == "gear" and q.k == "gear":
+		return int(p.get("shaft", p.id)) == int(q.get("shaft", q.id))
+	return on_axle(p, q) if p.k == "axle" else on_axle(q, p)
+
+
+## Everything that turns as one with this gear, wheel or axle: what sits on the same axle, and what is nailed to any of it, and
+## to that again. `still`: the parts it turns in. When they are among the riders too, nothing can turn
+func riders(id, still := {}) -> Dictionary:
+	var g := {int(id): true}
+	var todo := [part(id)]
+	while not todo.is_empty():
+		var p: Dictionary = todo.pop_back()
+		var on := part(part(p.get("shaft", p.id)).get("on", 0)) if p.k == "gear" else {}
+		if not on.is_empty() and on.k != "axle":
+			still[int(on.id)] = true
+		if p.k == "axle":
+			for x in bearings(p):
+				still[int(x[0].get("id", 0))] = true
+		for q in parts:
+			if spins(q) and not g.has(int(q.id)) and one_axle(p, q):
+				g[int(q.id)] = true
+				todo.append(q)
+	todo = g.keys()
+	while not todo.is_empty():
+		var i: int = todo.pop_back()
+		for l in links:
+			if l.has("nodes") or l.k == "hinge" or (int(l.p) != i and int(l.q) != i):
+				continue
+			var o := int(l.q) if int(l.p) == i else int(l.p)
+			if not g.has(o) and not (l.k == "lock" and still.has(o)):
+				g[o] = true
+				if o and not still.has(o):
+					todo.append(o)
+	return g
+
+
+## is it nailed to something that stands still, so that it cannot turn at all?
+func jammed(id) -> bool:
+	var still := {0: true}
+	var g := riders(id, still)
+	return g.keys().any(func(i): return still.has(i) or part(i).get("dug", false))
+
+
+## The gear, wheel or axle that a new part is built onto, so that it turns along: {id, at}, or empty. Whatever starts on one is,
+## unless one of its ends is on something that stands still. Whatever only lies against a gear or wheel is, when nothing else
+## holds it. An axle that a part only crosses goes on turning in it
+func hub_for(p: Dictionary, fresh := true) -> Dictionary:
+	if not solid(p) or p.get("dug", false):
+		return {}
+	var best := {}
+	for q in parts:
+		if not spins(q) or int(q.get("on", 0)) == int(p.id) or linked(p.id, q.id):
+			continue
+		var at = touching(p, q)
+		if at == null:
+			continue
+		# it starts right on the axle, or its end lies against the gear
+		var from: bool = fresh and p.k in ["beam", "log"] and meet(_dot(p.a, .01 if q.k == "axle" else maxf(p.t, p.get("t2", p.t)) / 100.0), q).get("d", 1.0) < .01
+		if q.k == "axle" and not from and not (fresh and p.k == "stone"):
+			continue
+		var d := v(p.a).distance_to(at) - (100.0 if from else 0.0)
+		if best.is_empty() or d < best.d:
+			best = {id = int(q.id), at = at, from = from, d = d}
+	if best.is_empty():
+		return {}
+	best.still = {}
+	best.along = riders(best.id, best.still)
+	for q in parts:
+		if int(q.id) != int(p.id) and solid(q) and touching(p, _inset(q)) != null: # not past its end: gears sit on top of posts
+			if (not best.from or touching(_dot(p.b), q) != null or meet(_dot(p.a, .01), q).get("d", 1.0) < 0.0) and _stands(q, best):
+				return {}
+	return best
+
+
+## does this part stand still when the hub turns? It does when it is nailed, over others too, to the earth or to what holds the hub
+func _stands(q: Dictionary, hub: Dictionary) -> bool:
+	var g := {int(q.id): true}
+	var todo := [int(q.id)]
+	while not todo.is_empty():
+		var i: int = todo.pop_back()
+		if hub.along.has(i) and not hub.still.has(i):
+			continue
+		if not i or hub.still.has(i) or part(i).get("dug", false):
+			return true
+		for l in links:
+			if not l.has("nodes") and (int(l.p) == i or int(l.q) == i):
+				var o := int(l.q) if int(l.p) == i else int(l.p)
+				if not g.has(o):
+					g[o] = true
+					todo.append(o)
+	return false
+
+
+static func _dot(at, wide := .1) -> Dictionary:
+	return {k = "stone", size = wide * 100.0, a = at}
 
 
 static func ax_q(p: Dictionary) -> Quaternion:
@@ -346,6 +456,46 @@ static func _box_near(sh: Dictionary, a: Vector3, b: Vector3, r: float) -> Dicti
 	return best
 
 
+## The same for the flat disc of a gear or wheel: from the one to the other and back until it is as near as it gets
+static func _disc_near(g: Dictionary, q: Dictionary) -> Dictionary:
+	var c := v(g.a)
+	var n := v(g.n)
+	var r := gear_r(g)
+	var w := gear_w(g) * .5
+	var box := shape(q) if boxy(q) else {}
+	var s := seg(q)
+	var x := c
+	var y := c
+	for i in 60:
+		if box.is_empty():
+			y = s[0] + (s[1] - s[0]) * S.seg_seg(x, x, s[0], s[1]).y
+		else:
+			var l: Vector3 = box.q.inverse() * (x - box.c)
+			var d := 1e9
+			for k in box.o.size():
+				var o: Vector3 = box.o[k]
+				var h: Vector3 = box.h[k]
+				var z := o + (l - o).clamp(-h, h)
+				if z.distance_to(l) < d:
+					d = z.distance_to(l)
+					y = box.c + box.q * z
+		var a := n.dot(y - c)
+		var was := x
+		x = c + n * clampf(a, -w, w) + (y - c - n * a).limit_length(r)
+		if was.distance_to(x) < .0005:
+			break
+	var d := x.distance_to(y) - (part_r(q) if box.is_empty() else 0.0)
+	return {at = (x + y) * .5, d = d} if d < .06 else {} # less than the gap between a gear and the beam it sits on
+
+
+## where two parts can be joined, or null. A gear can also be locked to what holds it, though they do not quite touch
+static func join_at(p: Dictionary, q: Dictionary) -> Variant:
+	for x in [[p, q], [q, p]]:
+		if x[0].get("k", "") == "gear" and int(x[0].get("on", 0)) == int(x[1].get("id", -1)):
+			return v(x[0].a)
+	return touching(p, q)
+
+
 ## the spot where two parts touch, or null
 static func touching(p: Dictionary, q: Dictionary) -> Variant:
 	return meet(p, q).get("at")
@@ -355,6 +505,8 @@ static func touching(p: Dictionary, q: Dictionary) -> Variant:
 static func meet(p: Dictionary, q: Dictionary) -> Dictionary:
 	if p.is_empty() or q.is_empty():
 		return {}
+	if p.k == "gear" or q.k == "gear":
+		return _disc_near(p, q) if p.k == "gear" else _disc_near(q, p)
 	if boxy(p) or boxy(q):
 		var best := {}
 		if boxy(p) and boxy(q):
@@ -445,15 +597,19 @@ func linked(a, b) -> bool:
 	return false
 
 
-func auto_nail(p: Dictionary) -> void:
+## turn: what is built onto a gear, wheel or axle is nailed to that, and to nothing that does not turn along
+func auto_nail(p: Dictionary, turn := false) -> void:
 	if not solid(p):
 		return
+	var hub := hub_for(p) if turn else {}
 	for q in parts:
-		if q == p or not solid(q) or linked(p.id, q.id) or (p.get("dug", false) and q.get("dug", false)):
+		if q == p or not solid(q) or linked(p.id, q.id) or (p.get("dug", false) and q.get("dug", false)) or not hub.is_empty() and _stands(q, hub):
 			continue
 		var at = touching(p, q)
 		if at != null:
 			links.append({k = "nail", p = p.id, q = q.id, at = arr(at), col = "none"})
+	if not hub.is_empty():
+		links.append({k = "nail", p = p.id, q = hub.id, at = arr(hub.at), col = "none"})
 
 
 func add_part(o: Dictionary, nail := true, mirror := false) -> Dictionary:
@@ -463,7 +619,7 @@ func add_part(o: Dictionary, nail := true, mirror := false) -> Dictionary:
 	p.dug = is_dug(p)
 	parts.append(p)
 	if nail:
-		auto_nail(p)
+		auto_nail(p, true)
 	# the same part once more on the other side of the middle line
 	if mirror and (solid(p) or p.k == "axle") and (absf(p.a[2]) > .05 or (p.has("b") and absf(p.b[2]) > .05)):
 		var far: Array = p.b if p.has("b") else p.a
@@ -953,7 +1109,7 @@ func _regroup() -> void:
 						if not one.has(o):
 							one.append(o)
 							left.erase(o)
-					elif j.kind == "hinge" and not held.has(o):
+					elif j.kind == "hinge" and not j.link and not held.has(o): # a rod that only hangs on it does not hold it
 						held.append(o)
 				i += 1
 			# what came off no longer turns along

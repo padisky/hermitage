@@ -15,7 +15,7 @@ const HINT := {
 	select = "Drag a part to move it freely, or drag an arrow for one axis only. Drag over empty ground to select several, Shift-click adds one. Beams that hold a part stretch along with it.",
 	rotate = "Click a part, then drag a ring to turn it, or grab the ball at an end to swing it around its other end. Steps of 15°, hold Shift for 1°.",
 	resize = "Click a part, then drag its cubes. With several parts selected, the cubes stretch the whole machine.",
-	beam = "Drag from one end to the other. Start on a part to build off it. Touching parts are nailed together.",
+	beam = "Drag from one end to the other. Start on a part to build off it. Touching parts are nailed together. What starts on a gear, a wheel or an axle turns with it.",
 	log = "Drag from the back end to the point.",
 	stone = "Click to place. Nail it to an arm as a counterweight, or hang it.",
 	platform = "Drag from corner to corner. Start on top of a part to use its height, otherwise it uses the height below.",
@@ -25,12 +25,12 @@ const HINT := {
 	winch = "Click the ground. Tie a rope to it, then hold F beside it to wind.",
 	pulley = "Click a beam, then run a rope through the pulley to change the direction of the pull.",
 	rope = "Click the start, click any pulleys on the way, then double-click the end. Tie it to a winch or gear to wind it.",
-	gear = "Click a beam, log, wall or platform. Point at a gear's rim to mesh with it, or at its middle to put one more on its axle. Ctrl + wheel changes the size, R turns the gear. A small gear driving a big one gives more force.",
+	gear = "Click a beam, log, wall or platform. Point at a gear's rim to mesh with it, or at its middle to put one more on its axle. Ctrl + wheel changes the size, R turns the gear. A small gear driving a big one gives more force. Start a beam on a gear and it turns along.",
 	wheel = "Click the side of a beam, log, wall or platform. A cart needs at least three, and nothing of it may be dug into the ground. Push it with C, or tick the crank and turn it with F. A gear also fits on its axle. Mirror puts one on the other side too.",
-	axle = "Drag from a gear, a wheel or a beam to where the rotation has to go. It turns in every beam or wall it passes through, and everything on it turns along. Then click the axle with the Gear or Wheel tool. Shift drags it at any angle. To wind a rope, put a gear or disc on it.",
+	axle = "Drag from a gear, a wheel or a beam to where the rotation has to go. It turns in every beam or wall it passes through, and everything on it turns along. Then click the axle with the Gear or Wheel tool, or start a beam on it. The Nail tool makes the axle and a beam it passes through turn as one. Shift drags it at any angle. To wind a rope, put a gear or disc on it.",
 	spring = "Click one end, then the other.",
-	nail = "Click where two parts touch. With a colour, its lever or plate lets go of the nail.",
-	hinge = "Click where two parts touch, or where a part lies on the ground, to let it turn. Auto picks the edge you click for platforms.",
+	nail = "Click where two parts touch. Nailed to a gear, a wheel or an axle, a part turns along with it. With a colour, its lever or plate lets go of the nail.",
+	hinge = "Click where two parts touch, or where a part lies on the ground, to let it turn. Auto picks the edge you click for platforms. Near the rim of a gear it makes a rod that is pushed and pulled as the gear turns.",
 	lock = "Click where two parts touch, or where a part lies on the ground. It holds them together until a lever of its colour opens it.",
 	pit = "Drag on the ground to dig a hole. Cover it with a platform, hinge one edge, lock the other. Draw logs upwards from the bottom for spikes.",
 	lever = "Click the ground. It opens everything of its colour.",
@@ -746,6 +746,42 @@ func _on_face(p: Dictionary, hit: Vector3) -> Dictionary:
 	return {at = s.c + s.q * out, mid = mids}
 
 
+## Where a new part is fixed to something that turns: on the flat of a gear or wheel, on the side away from what holds it, so that
+## it clears the beams around. Or round an axle. Empty for other tools
+func _on_hub(p: Dictionary, hit: Vector3) -> Dictionary:
+	if not tool in ["beam", "log", "stone", "platform"] or not M.spins(p):
+		return {}
+	var o: Dictionary = opt[tool]
+	var st := .02 if _fine else .1
+	if p.k == "axle":
+		var s := M.seg(p)
+		var l: float = s[0].distance_to(s[1])
+		var h := minf((o.size if tool == "stone" else 0.0 if tool == "platform" else maxf(o.t, o.get("t2", o.t))) / 200.0, l * .5)
+		return {at = s[0].move_toward(s[1], clampf(snappedf((hit - s[0]).dot(M.axle_n(p)), st), h, l - h)), id = int(p.id), on = true, mid = 1}
+	var c := M.v(p.a)
+	var n := M.v(p.n)
+	var on: Dictionary = g.mach.part(Sh.num(g.mach.part(p.get("shaft", p.id)), "on"))
+	var side := (ray_o() - c).dot(n)
+	if not on.is_empty() and on.k != "axle":
+		var s := M.seg(on)
+		var off: float = (c - (M.shape(on).c if M.boxy(on) else s[0] + (s[1] - s[0]) * S.seg_seg(c, c, s[0], s[1]).y)).dot(n)
+		side = off if absf(off) > .02 else side
+	n *= -1.0 if side < 0.0 else 1.0
+	if tool == "platform" and absf(n.y) < .7:
+		return {}
+	var thick: float = o.size / 100.0 if tool == "stone" else 2.0 * o.get("th", .16) * float(n.y > 0.0) if tool == "platform" else (o.get("t2", o.t) if absf(n.y) < .5 else o.t) / 100.0
+	var d := hit - c
+	d -= n * d.dot(n)
+	var mid := d.length() < (.03 if _fine else maxf(.07, M.gear_r(p) * .25))
+	if mid:
+		d = Vector3.ZERO
+	else:
+		var q := Sh.gear_q(M.v(p.n))
+		var l: Vector3 = q.inverse() * d
+		d = q * Vector3(snappedf(l.x, st * .5), snappedf(l.y, st * .5), 0)
+	return {at = c + d + n * ((M.gear_w(p) + thick) * .5 - .005), id = int(p.id), on = true, mid = 2 if mid else 0}
+
+
 ## the end of a new part: ends and middles of parts pull first, then the parts themselves, then the grid
 func snap_to() -> Dictionary:
 	var h := point()
@@ -757,6 +793,9 @@ func snap_to() -> Dictionary:
 		return b
 	if h.id:
 		var p: Dictionary = g.mach.part(h.id)
+		var hub := _on_hub(p, h.at)
+		if not hub.is_empty():
+			return hub
 		if not p.k in ["plate", "lever"] and not _fine:
 			var k: Dictionary = near.call(p, clampf(M.part_r(p) * px(h.at) * .8, 13.0, 26.0))
 			if not k.is_empty():
@@ -777,6 +816,7 @@ func snap_to() -> Dictionary:
 				var k: Dictionary = near.call(p, 12.0)
 				if not k.is_empty() and (b.is_empty() or k.d < b.d):
 					b = k
+					b.merge(_on_hub(p, k.at), true)
 		if not b.is_empty():
 			return b
 	var st := .05 if _fine else .2
@@ -1107,7 +1147,20 @@ func make(k: String, a: Vector3, b := Vector3.ZERO) -> Dictionary:
 		if Sh.num(p, "m") > 0:
 			Sh.fix_legs(g.mach, g.mach.part(p.m))
 	commit()
+	_say_turns(p)
 	return p
+
+
+## does the new part turn with something, or something in it?
+func _say_turns(p: Dictionary) -> void:
+	if not M.solid(p):
+		return
+	for q in g.mach.parts:
+		if M.spins(q) and g.mach.linked(p.id, q.id):
+			return tip("Fixed to the %s, it turns along" % M.name_of(q))
+	for q in g.mach.parts:
+		if q.k == "axle" and g.mach.bearings(q).any(func(x): return int(x[0].get("id", 0)) == int(p.id)):
+			return tip("The axle turns in it. Click there with the Nail tool and they turn as one")
 
 
 ## the two ends of an axle that you drag from one place to another. from, to: {at, id}. Empty when it would be too short
@@ -1367,6 +1420,9 @@ func _hinge_axis(l: Dictionary) -> Vector3:
 	var two := [g.mach.part(l.p), g.mach.part(l.q)].filter(func(p): return not p.is_empty())
 	var at := M.v(l.at)
 	for p in two:
+		if p.k == "gear":
+			return M.v(p.n)
+	for p in two:
 		if p.k == "platform":
 			var dx := minf(absf(p.a[0] - at.x), absf(p.b[0] - at.x))
 			var dz := minf(absf(p.a[2] - at.z), absf(p.b[2] - at.z))
@@ -1383,21 +1439,26 @@ func _hinge_axis(l: Dictionary) -> Vector3:
 func make_joint(k: String, id: int, at: Vector3) -> bool:
 	var m: M = g.mach
 	var p := m.part(id)
-	if p.is_empty() or not M.solid(p):
+	if p.is_empty() or not (M.solid(p) or M.spins(p)):
 		return false
 	var best := {}
 	for q in m.parts:
-		if q == p or not M.solid(q):
+		if q == p or not (M.solid(q) or M.spins(q) and M.solid(p)):
 			continue
-		var t = M.touching(p, q)
+		var t = M.join_at(p, q)
 		if t == null:
+			continue
+		var held: bool = M.touching(p, q) == null # a gear and the beam it sits on: only when nothing else is there
+		if held and k == "hinge":
 			continue
 		var here := M.touching({k = "stone", size = 30, a = M.arr(at)}, q) != null
 		var d := 0.0 if here else at.distance_to(t)
-		if best.is_empty() or d < best.d:
-			best = {q = int(q.id), at = at if here else t, d = d}
+		# first what is not joined yet, then what turns
+		var rank := d + (.5 if held else 0.0) + (1.0 if m.linked(id, q.id) else 0.0) - (.01 if M.spins(q) else 0.0)
+		if best.is_empty() or rank < best.rank:
+			best = {q = int(q.id), at = at if here else t, d = d, rank = rank}
 	var low := at.y - (M.thick(p) if M.boxy(p) and p.k != "beam" else M.part_r(p))
-	if (best.is_empty() or best.d > .8) and low < .25 and low > -.45 and m.pit_floor(at) == 0.0:
+	if (best.is_empty() or best.d > .8) and M.solid(p) and low < .25 and low > -.45 and m.pit_floor(at) == 0.0:
 		best = {q = 0, at = Vector3(at.x, maxf(.05, at.y - .1), at.z), d = 0.0}
 	if best.is_empty() or best.d > 1.2:
 		tip("Click where two parts touch, or where a part lies on the ground")
@@ -1410,6 +1471,11 @@ func make_joint(k: String, id: int, at: Vector3) -> bool:
 
 
 func _as_joint(l: Dictionary, k: String) -> void:
+	for p in [g.mach.part(l.p), g.mach.part(l.q)]:
+		if k == "hinge" and p.get("k", "") == "axle": # it turns in everything that is not nailed to it
+			g.mach.links.erase(l)
+			commit()
+			return tip("The axle turns freely in it")
 	l.k = k
 	l.merge(opt[k], true)
 	if k == "hinge":
@@ -1418,7 +1484,18 @@ func _as_joint(l: Dictionary, k: String) -> void:
 	else:
 		l.erase("ax")
 	commit()
-	tip("Locked. A %s lever opens it" % l.col if k == "lock" else "Hinged" if k == "hinge" else "Nailed")
+	var hub: Dictionary = {}
+	for p in [g.mach.part(l.p), g.mach.part(l.q)]:
+		if M.spins(p):
+			hub = p
+	if k == "lock":
+		tip("Locked. A %s lever opens it" % l.col)
+	elif hub.is_empty():
+		tip("Hinged" if k == "hinge" else "Nailed")
+	elif g.mach.jammed(hub.id):
+		tip("Nailed. Now the %s cannot turn any more" % M.name_of(hub))
+	else:
+		tip("It hangs on the %s and turns freely there" % M.name_of(hub) if k == "hinge" else "Nailed to the %s, they turn as one" % M.name_of(hub))
 
 
 func remove(id: int) -> void:
@@ -1680,7 +1757,10 @@ func _dragged() -> void:
 			var o: Dictionary = opt[tool].duplicate()
 			o.merge({k = tool, a = M.arr(_drag.a), b = M.arr(_drag.b)}, true)
 			_show_ghost(o)
-			tip("%.1f m, %d kg" % [length, int(M.mass_of(o))])
+			o.id = -1
+			o.dug = g.mach.is_dug(o)
+			var hub: Dictionary = g.mach.hub_for(o) if nail_on else {}
+			tip("%.1f m, %d kg%s" % [length, int(M.mass_of(o)), "" if hub.is_empty() else ", turns with the %s" % M.name_of(g.mach.part(hub.id))])
 		"flat":
 			var y: float = _drag.a.y
 			var q := on_level(y)

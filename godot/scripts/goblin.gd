@@ -372,7 +372,7 @@ static func _prize(f: F, g, you: F, gang: Dictionary) -> Dictionary:
 
 static func _joint(g, b: S.Body) -> S.Joint:
 	for j: S.Joint in g.sim.joints:
-		if j.b == b and j.kind == "hinge" and not j.dead:
+		if j.b == b and j.kind == "hinge" and not j.link and not j.dead:
 			return j
 	return null
 
