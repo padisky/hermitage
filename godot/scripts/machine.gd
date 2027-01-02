@@ -5,6 +5,7 @@ const S := preload("res://scripts/solver.gd")
 const R := preload("res://scripts/rules.gd")
 const Flex := preload("res://scripts/flex.gd")
 const Iron := preload("res://scripts/iron.gd")
+const Blades := preload("res://scripts/blades.gd")
 
 
 class Live: ## one part while the machine exists
@@ -29,6 +30,8 @@ class Live: ## one part while the machine exists
 	var gave := 0.0 ## iron: so many radians it has bent since somebody last asked
 	var gave_at := Vector3.ZERO
 	var tears := false
+	var kerfs: Array = [] ## where a saw is on its way through: [{at, deep, u}]
+	var felt_by := {} ## a blade: what it cut just now -> until when it lets go of it
 	var bent: Array = [] ## iron that is bent and one stiff body again: where its pieces are, [{off, bl, p, q}]
 	var shown_p := Vector3.INF
 	var shown_q := Quaternion.IDENTITY
@@ -304,7 +307,8 @@ static func ax_q(p: Dictionary) -> Quaternion:
 	var d := (v(p.b) - v(p.a)).normalized()
 	if p.get("q") != null:
 		var o := Quaternion(p.q[0], p.q[1], p.q[2], p.q[3])
-		return Quaternion((o * Vector3.RIGHT).normalized(), d) * o
+		o = Quaternion((o * Vector3.RIGHT).normalized(), d) * o
+		return o * Quaternion(Vector3.RIGHT, PI / 2) if p.get("roll", false) else o
 	return Quaternion(Vector3.RIGHT, d) if d.x > -.99999 else Quaternion(Vector3.UP, PI)
 
 
@@ -423,6 +427,10 @@ static func name_of(p: Dictionary) -> String:
 		return "ground"
 	if p.has("name"):
 		return p.name
+	if p.has("blade"):
+		return "axe head" if p.blade == "axe" else "blade"
+	if p.get("saw", false):
+		return "saw blade"
 	if p.k in ["beam", "log", "wall", "platform", "axle"]:
 		return p.mat.to_lower() + " " + p.k
 	return "wheel" if is_wheel(p) else "disc" if p.k == "gear" and p.get("smooth", false) else p.k
@@ -447,10 +455,12 @@ static func mass_of(p: Dictionary) -> float:
 			t *= 1.0 - float(p.gone.size()) / (gr.nu * gr.nv)
 		return rho * t * (.3 if p.k == "stairs" else .45 if p.k == "platform" and p.mat != "Stone" else 1.0)
 	var r := part_r(p)
+	if p.get("saw", false):
+		return rho * PI * r * r * Blades.PLATE
 	if p.k == "gear":
 		return maxf(4.0, rho * PI * r * r * (gear_w(p) * (.5 if p.mat != "Stone" else 1.0) if is_wheel(p) else .1))
 	var length := v(p.a).distance_to(v(p.b))
-	return rho * length * (p.t * p.get("t2", p.t) / 1e4 if p.k == "beam" else PI * r * r)
+	return rho * length * (p.t * p.get("t2", p.t) / 1e4 * (.55 if p.has("blade") else 1.0) if p.k == "beam" else PI * r * r)
 
 
 static func _box_near(sh: Dictionary, a: Vector3, b: Vector3, r: float) -> Dictionary:
@@ -678,7 +688,7 @@ static func section(p: Dictionary) -> Vector2:
 static func joint_of(p: Dictionary) -> Vector2:
 	var s := section(p)
 	var m: Dictionary = R.MATS[p.mat]
-	var lo := minf(s.x, s.y)
+	var lo := maxf(minf(s.x, s.y), .06 if p.has("blade") else 0.0) # blades are bolted on
 	return Vector2(m.shear * s.x * s.y * .35, m.bend * maxf(s.x, s.y) * lo * lo / 6.0 * (.65 if p.mat == "Iron" else .4) * (.6 if flat(p) else 1.0)) # iron bends before its nails give up
 
 
@@ -880,6 +890,8 @@ static func load_of(l: Live) -> float:
 	var x := l.body.bload
 	for b in l.segs:
 		x = maxf(x, b.bload)
+	if not l.segs.is_empty() and Iron.is_(l.p): # the solver never snaps it. 1: here it gives way
+		x *= Iron.HOLD / (2.0 if l.p.has("blade") else 1.0)
 	return x
 
 
@@ -964,7 +976,7 @@ func compile(s: S) -> void:
 				b.damp = .22 # the axle rubs
 			else:
 				b.bo = PackedVector3Array([Vector3.ZERO])
-				b.bh = PackedVector3Array([Vector3(r * .76, r * .76, .05)])
+				b.bh = PackedVector3Array([Vector3(r * .4, r * .4, .02) if p.get("saw", false) else Vector3(r * .76, r * .76, .05)]) # a saw has to get in
 			b.ghost = true
 			b.disc = r
 			b.crank = p.get("crank", false)
@@ -1306,7 +1318,7 @@ func snap(b: S.Body, s: float) -> bool:
 	if p.has("gone"):
 		return _part_cells(l, ax, s)
 	var length := b.bl
-	s = clampf(s, -length * .5 + .3, length * .5 - .3)
+	s = clampf(s, -length * .5 + stub, length * .5 - stub)
 	var sd := randf() * 999.0
 	var made_: Array[S.Body] = []
 	var offs := []
@@ -1531,6 +1543,8 @@ func harm(l: Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary) -> Strin
 		return ""
 	if l.p.k == "wall" or l.p.k == "platform":
 		return _harm_cells(l, e, pt, dir, by)
+	if l.p.has("blade"):
+		return "hurt"
 	if Iron.is_(l.p) and l.p.k in ["beam", "log"]:
 		return Iron.struck(self, l, e, pt, dir, by)
 	var f := e * tool_k(by, l.p) / need
@@ -1686,6 +1700,7 @@ func shatter(l: Live, _pt: Vector3, dir: Vector3, e: float, ash := false) -> voi
 
 # ---------------------------------------------------------------- walls and platforms, plank by plank
 
+var stub := .3 ## no piece that breaks off a beam is shorter than this
 const CELL := .17 ## a piece of plank of 30 x 70 cm breaks at this share of what need_j() says of the whole part
 
 

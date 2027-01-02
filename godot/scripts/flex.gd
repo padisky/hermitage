@@ -384,7 +384,7 @@ static func snap(m: M, l: M.Live, b: S.Body, s: float) -> bool:
 		hi = maxf(hi, x.off[ax] + x.bl * .5)
 	if hi - lo < .7:
 		return false
-	s = clampf(s + b.off[ax], lo + .3, hi - .3)
+	s = clampf(s + b.off[ax], lo + m.stub, hi - m.stub)
 	var k := 0
 	while k < l.segs.size() - 1 and s > l.segs[k].off[ax] + l.segs[k].bl * .5:
 		k += 1

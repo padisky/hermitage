@@ -342,7 +342,7 @@ static func handles(p0: Dictionary) -> Array:
 		"gear":
 			var q := gear_q(M.v(p.n))
 			for n in [q * Vector3.RIGHT, q * Vector3.UP]:
-				if M.is_wheel(p):
+				if p.has("rad"):
 					add.call(n, c + n * M.gear_r(p), func(o, d): o.rad = clampf(snappedf(p.rad + d, .01), .12, 1.5))
 					continue
 				add.call(n, c + n * M.gear_r(p), func(o, d): o.teeth = clampf(roundf((M.gear_r(p) + d) / .014 / 2.0) * 2.0, 6.0, 90.0))

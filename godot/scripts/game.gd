@@ -620,7 +620,7 @@ func _snapped(b: S.Body, at: float) -> void:
 	var p := b.to_w(o)
 	var n := M.name_of(b.pt)
 	if mach.snap(b, at) and mode == "play":
-		sfx.play("rubble" if b.pt.mat == "Stone" else "snapwood", minf(1.5, .8 + sqrt(maxf(b.m, 20.0)) / 22.0), p)
+		sfx.play("rubble" if b.pt.mat == "Stone" else "irontear" if b.pt.mat == "Iron" else "snapwood", minf(1.5, .8 + sqrt(maxf(b.m, 20.0)) / 22.0), p)
 		var c := Color.hex((R.MATS[b.pt.mat].c << 8) | 255)
 		if b.pt.mat == "Stone" or b.pt.mat == "Iron":
 			fx.chips(p, 34, c)
@@ -628,7 +628,7 @@ func _snapped(b: S.Body, at: float) -> void:
 			fx.slivers(p, 34, Vector3.UP * .4, 3.2, .16, c)
 			fx.dust(p, 4, .3)
 		shake = maxf(shake, .12)
-		say("The %s snaps in two." % n)
+		say("The %s %s in two." % [n, "tears" if b.pt.mat == "Iron" else "snaps"])
 
 
 # ---------------------------------------------------------------- going in and out
@@ -995,6 +995,7 @@ func tick(dt: float) -> void:
 	_ride()
 	_impacts()
 	_fast_things(dt)
+	M.Blades.step(self, dt)
 	_fly()
 	_strand_step(dt)
 	_noises(dt)
@@ -1456,11 +1457,11 @@ func _hurt_part(l: M.Live, e: float, pt: Vector3, dir: Vector3, by: Dictionary, 
 		fx.slivers(pt, n_, -dir * .5 if r == "hurt" else dir, 1.6 + big * 1.6, .06 + .07 * minf(1.5, big) * (1.6 if r == "broke" else 1.0), c)
 		fx.dust(pt, 1 if r == "hurt" else 3 + int(big * 2.0), .1 + .14 * big)
 	if r == "broke":
-		sfx.play("rubble" if mt == "Stone" else "snapchain" if mt == "Iron" else "snapwood", 1.2, pt)
+		sfx.play("rubble" if mt == "Stone" else ("irontear" if M.flat(l.p) else "snapchain") if mt == "Iron" else "snapwood", 1.2, pt)
 		shake = maxf(shake, .1)
-		say("The %s breaks." % n if mach.heirs.is_empty() or not mach.heirs[0].p.has("gone") else "A hole in the %s." % n)
+		say("The %s %s." % [n, "gives up" if mt == "Iron" and l.p.k == "gear" else "breaks"] if mach.heirs.is_empty() or not mach.heirs[0].p.has("gone") else "A hole in the %s." % n)
 	elif mach.cracked:
-		say("The %s cracks." % n)
+		say("The %s %s." % [n, "buckles" if mt == "Iron" else "cracks"])
 	return r
 
 
@@ -1611,10 +1612,14 @@ func _impacts() -> void:
 				if h.e > 40.0:
 					Scraps.chop(self, li, h.e, h.pt, h.n * (1.0 if k == 0 else -1.0))
 				continue
+			var by: Dictionary = y.pt
+			if by.has("blade"):
+				var edge := M.Blades.tool(y, h.pt, (h.va - h.vb) * (1.0 if k == 0 else -1.0))
+				by = edge if edge else by
 			var e: float = h.e * (_whole(x, y) if x.sub or y.sub else 1.0) # the whole beam takes the blow, not only the piece that was hit
 			if li and _wooden(li):
 				_thump(li.p, .35 + sqrt(e) / 45.0, h.pt)
-			if li and _hurt_part(li, e, h.pt, h.n * (1.0 if k == 0 else -1.0), y.pt) == "broke" and not y.part and y.im > 0.0 and not y.gone:
+			if li and _hurt_part(li, e, h.pt, h.n * (1.0 if k == 0 else -1.0), by) == "broke" and not y.part and y.im > 0.0 and not y.gone:
 				y.v = (h.va if k == 0 else h.vb) * sqrt(clampf(1.0 - mach.took / (e * 1.4), 0.0, 1.0)) * .8
 
 
@@ -2663,6 +2668,7 @@ func _noises(dt: float) -> void:
 	_strain_t -= dt
 	if _strain_t < 0.0:
 		_groan(STRAIN_EVERY - _strain_t)
+		_giving(STRAIN_EVERY - _strain_t)
 		_strain_t = STRAIN_EVERY
 
 
@@ -2700,6 +2706,18 @@ func _groan(dt: float) -> void:
 	for r in ropes:
 		var far: float = clampf((r.felt - .25) / .7, 0.0, 1.0)
 		sfx.groan(r, "ropestrain", lerpf(.15, 1.0, far), rope_tone(r) * lerpf(.88, 1.25, far), _rope_mid(r), true)
+
+
+## iron groans while it gives way, louder the faster it bends. It is silent as long as it holds
+func _giving(dt: float) -> void:
+	for x: M.Live in mach.live.values():
+		x.tense -= dt if M.Iron.is_(x.p) else 0.0
+		if x.gave < .012:
+			continue
+		if x.tense < 0.0 and x.body:
+			x.tense = .55
+			sfx.play("ironbend", clampf(.3 + x.gave * 2.2, .35, 1.1), x.gave_at, M.Flex.tone(x.p) * randf_range(.92, 1.06))
+		x.gave = 0.0
 
 
 const FRAY := [.68, .8, .89, .96] ## at these loads a strand of a rope gives way, each once

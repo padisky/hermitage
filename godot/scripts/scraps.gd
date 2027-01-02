@@ -279,6 +279,11 @@ static func knocked(p, y: S.Body, pt: Vector3, n: Vector3, s: float, e: float) -
 		return
 	var w := {R = Ma.part_r(y.pt) if not y.pt.is_empty() else .3, M = 1e7, tough = p.who.tough, sharp = 0.0, hard = R.MATS.get(y.pt.get("mat", "Stone"), R.MATS.Oak).hard, blunt = 1.0}
 	var edged: bool = y.fly and y.pt.get("k", "") == "axe"
+	if y.pt.has("blade"):
+		var t := Ma.Blades.tool(y, pt, y.vel_at(pt - y.p) - p.b.v)
+		if t:
+			Ma.Blades.strike(p.who, p, pt, t, n, m, s, .3, n)
+			return
 	if edged:
 		w = R.WEAPONS.axe.w.duplicate()
 		w.M = 1e7

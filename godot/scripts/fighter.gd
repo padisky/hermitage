@@ -1792,9 +1792,16 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 		return false
 	if been.get(a, 0.0) > t:
 		return true
+	if by.get("saw", false) and absf(Ma.Blades.rim(a)) > Ma.Blades.RIM:
+		return true # it eats its way in, see blades.gd
 	if _shield_stops(a, pt):
 		g.Mind.hit_by(self, a, g)
 		return true
+	if by.has("blade"):
+		var rel := a.vel_at(pt - a.p) - (p.b.v if rag or not p.b.root else root.v)
+		var edge := Ma.Blades.tool(a, pt, rel)
+		if edge and Ma.Blades.cut(self, a, p, pt, edge, rel):
+			return true
 	var ra := pt - a.p
 	var m := 1.0 / S.w_at(a, ra, n) if a.im > 0.0 else 450.0
 	var by_hand := a.thrown > t

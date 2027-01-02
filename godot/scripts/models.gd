@@ -476,6 +476,12 @@ static func _part(p: Dictionary, cuts := []) -> Node3D:
 	var c: int = R.MATS[mt].c
 	var m := mat(c, kind_of(mt))
 	var raw := mat(0x9a9da2 if mt == "Iron" else 0xcfb07c, kind_of(mt))
+	if p.has("blade") and p.k == "beam":
+		if p.blade == "axe":
+			M.Blades.axe(g, p)
+		else:
+			M.Blades.long(g, p)
+		return g
 	if p.k in ["beam", "log", "wall", "platform"] and (p.has("brk") or p.has("gone") or not cuts.is_empty()):
 		if M.flat(p) and mt == "Iron":
 			M.Iron.sheet(g, p, cuts)
@@ -814,6 +820,8 @@ static func _crank(g: Node3D, z: float) -> void:
 
 static func _gear(g: Node3D, p: Dictionary, m: Material) -> void:
 	var r := M.gear_r(p)
+	if p.get("saw", false):
+		return M.Blades.saw(g, p)
 	if M.is_wheel(p):
 		return _cartwheel(g, p, r, m)
 	add(g, cyl(r - .01, r - .01, .1, maxi(12, int(p.teeth))), m, Vector3.ZERO, Vector3(PI / 2, 0, 0))

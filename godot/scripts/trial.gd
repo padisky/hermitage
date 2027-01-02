@@ -108,10 +108,12 @@ func _judge() -> void:
 		strain[id] = {own = v, you = _peaks[1].get(id, 2.0), troll = _peaks[2].get(id, 2.0)}
 		var p := _m.part(id)
 		var n := M.name_of(p)
-		if v >= 1.0:
+		if v >= 1.0 and M.Iron.is_(p):
+			_add("The %s will bend under this load and stay bent. Make it thicker or shorter, or add a post." % n)
+		elif v >= 1.0:
 			_add("The %s will snap: the gap between its supports is too long. Add a post near the middle, or make it thicker." % n if p.k == "platform" else "The %s will snap under this load. Make it thicker, shorter or of stronger wood." % n)
 		elif v > .8:
-			_add("The %s is close to snapping (%d%%)." % [n, int(v * 100.0)])
+			_add("The %s is close to %s (%d%%)." % [n, "bending" if M.Iron.is_(p) else "snapping", int(v * 100.0)])
 	if _broke > 0:
 		_add("%s will tear as soon as you run this. Thicker parts make stronger joints." % ("%d joints or ropes" % _broke if _broke > 1 else "A rope" if _dead[0] is S.Rope else "A joint"))
 	for w in _m.winds():

@@ -10,7 +10,7 @@ const Mo := preload("res://scripts/models.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Trial := preload("res://scripts/trial.gd")
 
-const TOOLS := [["select", "Move"], ["resize", "Resize"], ["rotate", "Rotate"], ["beam", "Beam"], ["log", "Log"], ["stone", "Stone"], ["platform", "Platform"], ["wall", "Wall"], ["stairs", "Stairs"], ["hang", "Hang"], ["winch", "Winch"], ["pulley", "Pulley"], ["rope", "Rope"], ["gear", "Gear"], ["wheel", "Wheel"], ["axle", "Axle"], ["spring", "Spring"], ["nail", "Nail"], ["hinge", "Hinge"], ["lock", "Lock"], ["pit", "Pit"], ["lever", "Lever"], ["plate", "Plate"], ["erase", "Erase"]]
+const TOOLS := [["select", "Move"], ["resize", "Resize"], ["rotate", "Rotate"], ["beam", "Beam"], ["log", "Log"], ["stone", "Stone"], ["platform", "Platform"], ["wall", "Wall"], ["stairs", "Stairs"], ["hang", "Hang"], ["winch", "Winch"], ["pulley", "Pulley"], ["rope", "Rope"], ["gear", "Gear"], ["wheel", "Wheel"], ["axle", "Axle"], ["blade", "Blade"], ["axehead", "Axe head"], ["saw", "Saw"], ["spring", "Spring"], ["nail", "Nail"], ["hinge", "Hinge"], ["lock", "Lock"], ["pit", "Pit"], ["lever", "Lever"], ["plate", "Plate"], ["erase", "Erase"]]
 const HINT := {
 	select = "Drag a part to move it freely, or drag an arrow for one axis only. Drag over empty ground to select several, Shift-click adds one. Beams that hold a part stretch along with it.",
 	rotate = "Click a part, then drag a ring to turn it, or grab the ball at an end to swing it around its other end. Steps of 15°, hold Shift for 1°.",
@@ -28,6 +28,9 @@ const HINT := {
 	gear = "Click a beam, log, wall or platform. Point at a gear's rim to mesh with it, or at its middle to put one more on its axle. Ctrl + wheel changes the size, R turns the gear. A small gear driving a big one gives more force. Start a beam on a gear and it turns along.",
 	wheel = "Click the side of a beam, log, wall or platform. A cart needs at least three, and nothing of it may be dug into the ground. Push it with C, or tick the crank and turn it with F. A gear also fits on its axle. Mirror puts one on the other side too.",
 	axle = "Drag from a gear, a wheel or a beam to where the rotation has to go. It turns in every beam or wall it passes through, and everything on it turns along. Then click the axle with the Gear or Wheel tool, or start a beam on it. The Nail tool makes the axle and a beam it passes through turn as one. Shift drags it at any angle. To wind a rope, put a gear or disc on it.",
+	blade = "Drag from where it is bolted on to its point. Both edges cut when the machine moves it, the flat only bruises. Start it on a gear, an axle or a beam that turns, and its edge goes first. R turns it by 90°.",
+	axehead = "Click the side of a beam or a log. The edge points away from it, so put it on the side that goes first when the beam swings. R turns it by 90°, Ctrl + wheel changes the size.",
+	saw = "Put it on an axle, or on the side of a beam, like a gear. It has to turn fast to cut: drive it with a big gear on a small one, or tick the crank. It goes through flesh, wood and ropes. Ctrl + wheel changes the size, R turns it.",
 	spring = "Click one end, then the other.",
 	nail = "Click where two parts touch. Nailed to a gear, a wheel or an axle, a part turns along with it. With a colour, its lever or plate lets go of the nail.",
 	hinge = "Click where two parts touch, or where a part lies on the ground, to let it turn. Auto picks the edge you click for platforms. Near the rim of a gear it makes a rod that is pushed and pulled as the gear turns.",
@@ -43,6 +46,7 @@ const FIELD := {
 	depth = ["Depth", .6, 7.0, .2], t = ["Thickness", 4, 70, 2], t2 = ["Width", 4, 200, 2], sharp = ["Point", 0, 100, 5], flex = ["Flexibility", 0, 400, 10], size = ["Size", 20, 160, 5], teeth = ["Teeth", 8, 60, 2], slack = ["Slack", 0, 60, 5],
 	th = ["Thickness", .06, .6, .02], h = ["Height", .2, 6.0, .2], w = ["Width", .6, 4.0, .2], power = ["Strength", .5, 20.0, .5], rest = ["Relaxed length", 20, 150, 5],
 	legs = ["Stand it on four posts"], mid = ["Add posts in the middle too"], dig = ["Dig into the ground"], crank = ["Hand crank (you turn it)"], smooth = ["Smooth disc, no teeth"],
+	roll = ["Turned by 90° (R)"],
 	over = ["Sticks out past the beams", 0.0, 1.0, .05],
 	rad = ["Radius", .15, 1.2, .05], wide = ["Thickness", .06, .5, .02], back = ["The crank drives the other way"],
 }
@@ -60,7 +64,7 @@ var opt := {
 	select = {}, resize = {}, rotate = {}, hang = {}, pulley = {}, erase = {},
 	beam = {mat = "Oak", t = 24, t2 = 24, flex = 100, dig = true}, log = {mat = "Oak", t = 40, flex = 100, sharp = 85, dig = false}, stone = {size = 80},
 	platform = {mat = "Oak", th = .16, flex = 100, h = 2.4, legs = true, mid = false}, wall = {mat = "Oak", th = .2, h = 2.4, dig = true}, stairs = {mat = "Oak", h = 2.4, w = 1.4},
-	winch = {power = 5}, rope = {kind = "Rope", slack = 0, col = "none"}, gear = {mat = "Oak", teeth = 24, face = "auto", crank = false, smooth = false}, wheel = {mat = "Oak", rad = .45, wide = .14, face = "auto", crank = false, back = false}, axle = {mat = "Oak", t = 10, over = .35}, spring = {power = 3, rest = 50, col = "none"},
+	winch = {power = 5}, rope = {kind = "Rope", slack = 0, col = "none"}, gear = {mat = "Oak", teeth = 24, face = "auto", crank = false, smooth = false}, wheel = {mat = "Oak", rad = .45, wide = .14, face = "auto", crank = false, back = false}, axle = {mat = "Oak", t = 10, over = .35}, blade = {t2 = 10, roll = false}, axehead = {t2 = 30, roll = false}, saw = {rad = .4, face = "auto", crank = false}, spring = {power = 3, rest = 50, col = "none"},
 	nail = {col = "none"}, hinge = {turn = "auto"}, lock = {col = "red"}, pit = {depth = 3.0}, lever = {col = "red"}, plate = {col = "blue"},
 }
 var view := "3d"
@@ -426,9 +430,14 @@ func _add_or_drop(id: int) -> void:
 
 
 ## what the options on the right change: the selected part, the selected joint, or the next thing you make
+## the tool that makes such a part
+static func _kind(p: Dictionary) -> String:
+	return "wheel" if M.is_wheel(p) else "saw" if p.get("saw", false) else ("axehead" if p.blade == "axe" else "blade") if p.has("blade") else p.k
+
+
 func _about() -> Array:
 	if sel > 0:
-		return ["wheel" if M.is_wheel(g.mach.part(sel)) else g.mach.part(sel).k, g.mach.part(sel)]
+		return [_kind(g.mach.part(sel)), g.mach.part(sel)]
 	if not sel_link.is_empty():
 		return [sel_link.k, sel_link]
 	return [tool, opt[tool]]
@@ -451,7 +460,7 @@ func panel() -> void:
 		var o: Dictionary = opt[kind].duplicate() if opt.has(kind) else {}
 		if chosen:
 			for k in o:
-				if k in ["dig", "crank", "smooth", "legs", "mid", "back"]:
+				if k in ["dig", "crank", "smooth", "legs", "mid", "back", "roll"]:
 					o[k] = false
 			if kind == "beam":
 				o.t2 = a[1].t
@@ -460,7 +469,7 @@ func panel() -> void:
 			if kind in ["wall", "platform"]:
 				o.th = M.thick(a[1])
 			o.merge(a[1], true)
-			if kind in ["gear", "wheel"]:
+			if kind in ["gear", "wheel", "saw"]:
 				o.face = Sh.face_of(M.v(a[1].n))
 			if kind == "platform":
 				o.h = a[1].a[1]
@@ -495,6 +504,8 @@ func words(kind: String, k: String, v: float) -> String:
 
 func _field(kind: String, k: String, o: Dictionary) -> void:
 	var f: Array = FIELD[k]
+	if kind in ["blade", "axehead"] and k == "t2":
+		f = ["Width", 4, 30, 1] if kind == "blade" else ["Size", 14, 60, 2]
 	if f.size() == 1:
 		_opts.add_child(Ui.check(f[0], o[k], func(on): set_opt(k, on, true)))
 	elif f[1] is Array:
@@ -749,9 +760,9 @@ func _on_face(p: Dictionary, hit: Vector3) -> Dictionary:
 ## Where a new part is fixed to something that turns: on the flat of a gear or wheel, on the side away from what holds it, so that
 ## it clears the beams around. Or round an axle. Empty for other tools
 func _on_hub(p: Dictionary, hit: Vector3) -> Dictionary:
-	if not tool in ["beam", "log", "stone", "platform"] or not M.spins(p):
+	if not tool in ["beam", "log", "stone", "platform", "blade"] or not M.spins(p):
 		return {}
-	var o: Dictionary = opt[tool]
+	var o: Dictionary = {t = 2, t2 = 2} if tool == "blade" else opt[tool]
 	var st := .02 if _fine else .1
 	if p.k == "axle":
 		var s := M.seg(p)
@@ -1108,9 +1119,79 @@ func _size_of(p: Dictionary) -> String:
 
 # ---------------------------------------------------------------- making things. Tests call these too
 
+## a long blade from a to b. On something that turns its edge goes first, otherwise it lies flat
+func blade_of(a: Vector3, b: Vector3) -> Dictionary:
+	var o: Dictionary = opt.blade.duplicate()
+	o.merge({k = "beam", mat = "Iron", blade = "long", t = 2, a = M.arr(a), b = M.arr(b)}, true)
+	var x := o.duplicate()
+	x.merge({id = -1, dug = false}, true)
+	var hub: Dictionary = g.mach.hub_for(x)
+	var p: Dictionary = g.mach.part(hub.get("id", 0))
+	_lay(o, Vector3.UP if p.is_empty() else M.axle_n(p) if p.k == "axle" else M.v(p.n))
+	return o
+
+
+## thin: which way its flat side faces
+static func _lay(o: Dictionary, thin: Vector3) -> void:
+	var x := (M.v(o.b) - M.v(o.a)).normalized()
+	var y := thin - x * thin.dot(x)
+	if y.length() < .1:
+		y = Vector3.BACK if absf(x.z) < .9 else Vector3.RIGHT
+		y -= x * y.dot(x)
+	y = y.normalized()
+	var q := Basis(x, y, x.cross(y)).get_rotation_quaternion()
+	o.q = [q.x, q.y, q.z, q.w]
+
+
+## the axe head you would get if you clicked here, or nothing
+func axe_at(h: Dictionary) -> Dictionary:
+	var p: Dictionary = g.mach.part(h.id)
+	if p.is_empty() or not p.k in ["beam", "log", "wall", "platform"] or p.has("blade"):
+		return {}
+	var n: Vector3 = _normal(h.id, h.at)
+	var at: Vector3 = h.at
+	var along := Vector3.UP
+	if p.has("b") and not M.flat(p):
+		var s := M.seg(p)
+		along = (s[1] - s[0]).normalized()
+		var l: float = s[0].distance_to(s[1])
+		var x := clampf(snappedf((at - s[0]).dot(along), .02 if _fine else .1), 0.0, l)
+		var q := M.ax_q(p)
+		var i: Vector3 = q.inverse() * n
+		if absf(i.x) > .8:
+			return {}
+		if absf(i.y) > absf(i.z):
+			n = q * Vector3(0, signf(i.y), 0)
+			at = s[0] + along * x + n * p.t / 200.0
+		else:
+			n = q * Vector3(0, 0, signf(i.z))
+			at = s[0] + along * x + n * p.get("t2", p.t) / 200.0
+	elif absf(n.y) > .7:
+		along = Vector3.RIGHT
+	var o: Dictionary = opt.axehead.duplicate()
+	o.merge({k = "beam", mat = "Iron", blade = "axe", t = maxi(3, roundi(o.t2 * .2)), a = M.arr(at - n * .03), b = M.arr(at + n * (.08 + o.t2 * .0075))}, true)
+	_lay(o, n.cross(along)) # the edge goes along the beam
+	return o
+
+
+func make_axe(h: Dictionary) -> Dictionary:
+	var o := axe_at(h)
+	if o.is_empty():
+		tip("Click the side of a beam or a log")
+		return {}
+	var p: Dictionary = g.mach.add_part(o, nail_on, mirror)
+	commit()
+	return p
+
+
 func make(k: String, a: Vector3, b := Vector3.ZERO) -> Dictionary:
 	var o: Dictionary = opt[k].duplicate()
 	o.k = k
+	if k == "blade":
+		if a.distance_to(b) < .3 or a.distance_to(b) > 4.0:
+			tip("A blade is between 30 cm and 4 metres long")
+			return {}
+		o = blade_of(a, b)
 	o.a = M.arr(a)
 	match k:
 		"beam", "log", "axle":
@@ -1225,14 +1306,19 @@ func _axle_to(from := {}) -> Dictionary:
 func gear_at(o: Vector3, d: Vector3) -> Dictionary:
 	var m: M = g.mach
 	var rolls := tool == "wheel"
-	var set_: Dictionary = opt.wheel if rolls else opt.gear
+	var saws := tool == "saw"
+	var set_: Dictionary = opt.wheel if rolls else opt.saw.duplicate() if saws else opt.gear
+	if saws:
+		set_.merge({mat = "Iron", wide = .04, saw = true})
 	var want = Sh.FACE.get(set_.face)
 	var r := M.gear_r(set_)
 	var wide := M.gear_w(set_)
-	var smooth: bool = rolls or opt.gear.smooth
+	var smooth: bool = rolls or saws or opt.gear.smooth
 	var made := func(c: Vector3, n: Vector3, tg: Dictionary, on: Dictionary, how: String) -> Dictionary:
 		var x: Dictionary = set_.duplicate()
 		x.erase("face")
+		if saws:
+			x.smooth = true
 		if rolls:
 			x.wheel = true
 			x.smooth = true
@@ -1642,7 +1728,7 @@ func _press(add: bool) -> void:
 	var s := snap_to()
 	var floor_ := Vector3(s.at.x, s.at.y if s.id and M.flat(g.mach.part(s.id)) else 0.0, s.at.z)
 	match tool:
-		"beam", "log": _drag = {how = "line", a = s.at, b = s.at}
+		"beam", "log", "blade": _drag = {how = "line", a = s.at, b = s.at}
 		"axle":
 			var q := _axle_to()
 			if not q.id:
@@ -1664,7 +1750,10 @@ func _press(add: bool) -> void:
 			if p.is_empty() or not p.k in ["beam", "log", "platform"]:
 				return tip("Click a beam for the pulley")
 			make_pulley(h.id, Sh.pulley_at(s.at if s.id == h.id else h.at, p))
-		"gear", "wheel":
+		"axehead":
+			make_axe(h)
+			_ghost_off()
+		"gear", "wheel", "saw":
 			make_gear(ray_o(), ray_d())
 			_ghost_off()
 		"rope", "spring":
@@ -1755,7 +1844,9 @@ func _dragged() -> void:
 			if length < .25:
 				return _ghost_off()
 			var o: Dictionary = opt[tool].duplicate()
-			o.merge({k = tool, a = M.arr(_drag.a), b = M.arr(_drag.b)}, true)
+			if tool == "blade":
+				o = blade_of(_drag.a, _drag.b)
+			o.merge({k = "beam" if tool == "blade" else tool, a = M.arr(_drag.a), b = M.arr(_drag.b)}, true)
 			_show_ghost(o)
 			o.id = -1
 			o.dug = g.mach.is_dug(o)
@@ -1820,16 +1911,25 @@ func _pointed() -> void:
 	_hover = {}
 	_hot = _handle_at() if HANDLED.has(tool) else {}
 	_snap = {}
-	if tool in ["gear", "wheel"]:
+	if tool == "axehead":
+		var x := axe_at(point())
+		if x.is_empty():
+			_ghost_off()
+			return tip("Point at the side of a beam or a log")
+		_show_ghost(x)
+		return tip("%d kg. Its edge goes along the beam (R turns it)" % maxi(1, int(M.mass_of(x))))
+	if tool in ["gear", "wheel", "saw"]:
 		var x := gear_at(ray_o(), ray_d())
 		if x.is_empty():
 			_ghost_off()
-			tip("Point at the side of a beam, log, wall or platform" if tool == "wheel" else "Point at a beam, log, wall, platform or gear")
+			tip("Point at an axle, or at the side of a beam, log, wall or platform" if tool != "gear" else "Point at a beam, log, wall, platform or gear")
 			return
 		x.o.k = "gear"
 		_show_ghost(x.o)
 		if not x.tg.is_empty():
 			_hover = {id = int(x.tg.id)}
+		if tool == "saw":
+			return tip("%d cm across, %s" % [roundi(x.o.rad * 200.0), "turns along with the axle" if x.how == "axle" else "on the same axle as the %s" % M.name_of(x.tg) if x.how == "shaft" else "on the %s (R turns it)" % M.name_of(x.on)])
 		if tool == "wheel":
 			var small: bool = x.o.rad < opt.wheel.rad - .001
 			tip("On the same axle as the %s" % M.name_of(x.tg) if x.how == "shaft" else "%d cm across, turns along with the axle" % roundi(x.o.rad * 200.0) if x.how == "axle" else "Only %d cm fit under here. Build higher for a bigger wheel" % roundi(x.o.rad * 200.0) if small else "%d cm across, on the %s (R turns it)" % [roundi(x.o.rad * 200.0), M.name_of(x.on)])
@@ -1862,7 +1962,17 @@ func _pointed() -> void:
 
 
 func spin_face() -> void:
-	if tool in ["gear", "wheel"] and sel < 0:
+	if sel < 0 and tool in ["blade", "axehead"]:
+		opt[tool].roll = not opt[tool].roll
+		panel()
+		if _drag.is_empty():
+			_pointed()
+		else:
+			_dragged()
+	elif sel > 0 and g.mach.part(sel).has("blade"):
+		set_opt("roll", not g.mach.part(sel).get("roll", false), true)
+		panel()
+	elif tool in ["gear", "wheel", "saw"] and sel < 0:
 		var l := ["auto", "side", "front", "flat"]
 		opt[tool].face = l[(l.find(opt[tool].face) + 1) % 4]
 		panel()
@@ -1915,8 +2025,13 @@ func _wheel(d: float, e: InputEventMouseButton) -> void:
 		select([])
 		_pointed()
 		return
-	if tool == "wheel" and e.ctrl_pressed:
-		opt.wheel.rad = clampf(snappedf(opt.wheel.rad + d * .05, .05), .15, 1.2)
+	if tool == "axehead" and e.ctrl_pressed:
+		opt.axehead.t2 = clampi(int(opt.axehead.t2) + int(d) * 2, 14, 60)
+		select([])
+		_pointed()
+		return
+	if tool in ["wheel", "saw"] and e.ctrl_pressed:
+		opt[tool].rad = clampf(snappedf(opt[tool].rad + d * .05, .05), .15, 1.2)
 		select([])
 		_pointed()
 		return
@@ -2147,7 +2262,7 @@ func _paint() -> void:
 		var r := Rect2(_drag.m0, Vector2.ZERO).expand(_m)
 		_over.draw_rect(r, Color(Ui.BONE, .15))
 		_over.draw_rect(r, Ui.BONE, false, 2.0)
-	if _snap.has("at") and not tool in ["gear", "wheel"] and seen(_snap.at):
+	if _snap.has("at") and not tool in ["gear", "wheel", "saw", "axehead"] and seen(_snap.at):
 		_over.draw_circle(scr(_snap.at), 7.5, Color(0, 0, 0, .5))
 		_over.draw_circle(scr(_snap.at), 6.0, Color(.494, .878, .29) if _snap.mid else Color(1, .353, .282) if _snap.on else CREAM)
 	for h in handles():
