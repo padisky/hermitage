@@ -1,6 +1,6 @@
 extends SceneTree
 ## Wood bends before it breaks, springs back, and shoots.
-## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [fire] [ballista] [catapult]
+## godot --headless --path . --script res://tests/flex.gd -- [load] [kinds] [snap] [blow] [post] [loose] [hold] [stone] [fire] [groan] [ballista] [catapult]
 ## Pictures, with a window: -- pics <folder> [names]
 
 const S := preload("res://scripts/solver.gd")
@@ -72,7 +72,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "fire", "ballista", "catapult"]:
+	for w in what if what.size() else ["load", "kinds", "snap", "blow", "post", "loose", "hold", "stone", "fire", "groan", "ballista", "catapult"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -137,6 +137,36 @@ func _snap() -> void:
 			if x.im > 0.0 and not x.part and x != b:
 				fast = maxf(fast, x.v.length())
 	ok("the halves stay sane", fast < 25.0, "%.1f m/s at most" % fast)
+
+
+## a stone that hangs from it gets heavier and heavier: it groans before it breaks, louder and louder, and is silent while it holds still
+func _groan() -> void:
+	start(TWO + "," + beam(14), NAIL)
+	ticks(90)
+	var l := live()
+	var b := stone(150.0, Vector3(0, 1.7, 0))
+	g.sim.joint("ball", l.body, b, l.body.p)
+	var kg := 150.0
+	var wait := 0
+	var heard := []
+	var still := true
+	while live() and kg < 4000.0:
+		if M.load_of(l) < .65 or wait > 240:
+			kg += 2.0
+			b.set_mass(kg, Vector3.ONE * kg * .03)
+		else:
+			wait += 1
+			b.v *= .8 # or it would bob up and down for a long time
+		ticks(1)
+		var p: AudioStreamPlayer3D = g.sfx._groans.get(l)
+		if wait == 240:
+			still = p == null
+		if p and live():
+			heard.append([M.load_of(l), p.volume_db])
+	ok("bent wood groans before it snaps", heard.size() > 30 and heard[0][0] < .7 and heard[-1][0] > .9 and not live(), "from load %.2f and %.0f dB to %.2f and %.0f dB" % (heard[0] + heard[-1]) if heard else "never")
+	ok("and is silent while it holds still", still)
+	ticks(30)
+	ok("the groan ends when it breaks", not g.sfx.groaning().has(l))
 
 
 func _blow() -> void:

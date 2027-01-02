@@ -28,6 +28,8 @@ CUTS = {
     'tear': (.3, .06, [('Tear%d' % i, 0, 9) for i in (1, 2, 3, 4)]),
     # a body bursts or is crushed. They start right at the splash, so that it falls together with the blow
     'splash': (.34, .2, [('Splash1', .1, 9), ('Splash2', .19, 9), ('Splash3', .13, 9)]),
+    # wood that is bent so far that it will soon snap. Long, so that one of them lasts as long as the strain does
+    'tension': (.2, .25, [('WoodTension1', .55, 9), ('WoodTension2', 0, 9), ('WoodTension3', 0, 9)]),
 }
 DEEP = {'splash': .74} # played this much slower and deeper, with more belly and less hiss
 ONLY = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [] # names after -- : only these are cut

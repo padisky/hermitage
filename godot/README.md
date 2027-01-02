@@ -33,7 +33,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/look.gd | light, sky, weather, pixels, ink. `HOURS` and `SKIES` at the top hold all colours and strengths of the clean look, `GRIM` the hours of the grimy one; `set_` the switches of the look on screen, `other` those of the other. `use()` changes over. Your own settings are kept in `user://look.cfg` |
 | tools/cut_troll.py, cut_men.py, cutter.py, build_model.gd | cut the troll out of TrollTexture.fbx, and the body and six heads of the men out of BodyTexture.fbx and HeadTextures.fbx (needs Blender), and write models/troll.res and men.res. Hair and beards are grown by cut_men.py. How to run them stands at the top of each. `SHAPE` in models.gd is the outline of the cut body: clothes and armour follow it |
 | tools/make_sounds.py | makes the footsteps, the blows on flesh, wood and dull metal, rain, thunder and fire. `MY_STEPS` and `STEPS` in game.gd are how loud your own steps and those of others are |
-| tools/cut_voices.py | cuts the recordings in ../Sounds into single cries, chops and tears (man_*, hack, tear), needs Blender. Seconds and loudness stand at its top |
+| tools/cut_voices.py | cuts the recordings in ../Sounds into single cries, chops, tears and groaning wood (man_*, hack, tear, tension), needs Blender. Seconds and loudness stand at its top |
 | tools/cut_skeleton.py | takes the skeleton in SkeletonTexture.fbx apart (needs Blender), then build_model.gd writes models/skeleton.res |
 | tools/make_bone_sounds.py | the placeholder sounds of the skeleton |
 | tools/cut_goblin.py | cuts the goblin in GoblinTexture.fbx into body parts and rags (needs Blender), then build_model.gd writes models/goblin.res |

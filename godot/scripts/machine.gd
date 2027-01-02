@@ -21,6 +21,9 @@ class Live: ## one part while the machine exists
 	var prised := 0.0 ## how far a goblin has got with pulling it off
 	var cells := PackedFloat32Array() ## walls and platforms: the damage of each piece of plank, see grid()
 	var cuts: Array = [] ## notches and dents, only to look at: {p, n, d, w, c, r, dent, sd}
+	var felt := 0.0 ## how near to breaking it is, as one hears it
+	var used_to := 0.0 ## the same over the last second
+	var tense := 0.0 ## and for how many more seconds it groans
 	var stale := false ## it has to be drawn again
 	var shown_p := Vector3.INF
 	var shown_q := Quaternion.IDENTITY

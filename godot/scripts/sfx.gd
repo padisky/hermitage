@@ -7,6 +7,7 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _last := {}
 var _next := 0
 var _throat := {} ## who is crying out right now: the player his voice comes from
+var _groans := {} ## the same for long sounds that stay with a thing
 
 
 func _ready() -> void:
@@ -75,10 +76,11 @@ func voice(who, k: String, v: float, pitch: float) -> float:
 
 ## he falls silent, within so many seconds
 func hush(who, sec := .1) -> void:
-	if not _throat.has(who):
+	var from := _throat if _throat.has(who) else _groans
+	if not from.has(who):
 		return
-	var p: AudioStreamPlayer3D = _throat[who]
-	_throat.erase(who)
+	var p: AudioStreamPlayer3D = from[who]
+	from.erase(who)
 	if p.playing:
 		var t := create_tween()
 		t.tween_property(p, "volume_db", -60.0, sec)
@@ -87,8 +89,26 @@ func hush(who, sec := .1) -> void:
 
 
 func quiet() -> void:
-	for who in _throat.keys():
+	for who in _throat.keys() + _groans.keys():
 		hush(who)
+
+
+## A long sound that goes on while this is called, as loud as it is told and from where the thing is now. When it runs out the
+## next one starts. hush() ends it
+func groan(who, k: String, v: float, pitch: float, at: Vector3) -> void:
+	if not _bank.has(k):
+		return
+	var p: AudioStreamPlayer3D = _groans.get(who)
+	if p and p.playing:
+		p.volume_db = move_toward(p.volume_db, linear_to_db(clampf(v * volume, .001, 1.6)), 2.5)
+		p.global_position = at
+		return
+	play(k, v, at, pitch, true)
+	_groans[who] = _last_p
+
+
+func groaning() -> Array:
+	return _groans.keys()
 
 
 func _process(_dt: float) -> void:
@@ -130,9 +150,10 @@ func play(k: String, v := .7, at := Vector3.ZERO, pitch := 1.0, always := false)
 	if p.has_meta("fade"):
 		p.get_meta("fade").kill()
 		p.remove_meta("fade")
-	for who in _throat.keys(): # everything is busy, somebody loses his voice
-		if _throat[who] == p:
-			_throat.erase(who)
+	for of in [_throat, _groans]: # everything is busy, somebody loses his voice
+		for who in of.keys():
+			if of[who] == p:
+				of.erase(who)
 	_last_p = p
 	p.stream = _pick(k)
 	p.volume_db = linear_to_db(clampf(v * volume, .001, 1.6))

@@ -2643,10 +2643,42 @@ func _noises(dt: float) -> void:
 			if j.fmax > 0.0 and j.load > .4 and (j.a.v.length() + j.b.v.length()) > .12 and randf() < .3:
 				sfx.play("creak", minf(.7, j.load * .7), j.b.p, randf_range(.75, 1.2))
 				break
-		for l in mach.live.values(): # wood that is bent far groans
-			if not l.segs.is_empty() and l.segs.any(func(b): return b.bload > .45 and b.v.length() > .06) and randf() < .5:
-				sfx.play("creak", minf(.8, M.load_of(l) * .8), l.body.p, clampf(1.25 - M.Flex.thin(l.p) * 1.8, .7, 1.2) * randf_range(.92, 1.08))
-				break
+	_strain_t -= dt
+	if _strain_t < 0.0:
+		_groan(STRAIN_EVERY - _strain_t)
+		_strain_t = STRAIN_EVERY
+
+
+const STRAIN_EVERY := .07
+const GROANS := 3 ## so many pieces of wood groan at once: those nearest to breaking
+var _strain_t := 0.0
+
+
+## Wood that carries more than half of what it can take groans while it gives way, louder and louder until it snaps. What
+## holds still is silent again, but close to breaking it lets you know every few seconds
+func _groan(dt: float) -> void:
+	var l: Array[M.Live] = []
+	for x: M.Live in mach.live.values():
+		if not x.body or not x.p.get("mat", "") in M.Flex.WOODS:
+			continue
+		x.felt += (M.load_of(x) - x.felt) * .6 # one short blow is not strain
+		x.used_to += (x.felt - x.used_to) * .07
+		x.tense -= dt
+		if x.felt < .45:
+			continue
+		if absf(x.felt - x.used_to) > .012 or M.solids(x).any(func(b): return b.v.length_squared() > .02):
+			x.tense = maxf(x.tense, 1.0)
+		elif x.felt > .8 and x.tense < 0.0 and randf() < dt / lerpf(8.0, 2.0, clampf(x.felt * 5.0 - 4.0, 0.0, 1.0)):
+			x.tense = 2.6
+		if x.tense > 0.0 and (x.felt > .5 or sfx.groaning().has(x)):
+			l.append(x)
+	l.sort_custom(func(a, b): return a.felt > b.felt)
+	l = l.slice(0, GROANS)
+	for x in sfx.groaning():
+		if not l.has(x):
+			sfx.hush(x, .35 if mach.live.get(int(x.p.id)) == x else .05) # it has snapped: the crack is louder
+	for x in l:
+		sfx.groan(x, "tension", lerpf(.25, 1.15, clampf((x.felt - .45) / .5, 0.0, 1.0)), clampf(1.2 - M.Flex.thin(x.p) * 1.3, .75, 1.1) * randf_range(.95, 1.05), x.body.p)
 
 
 # ---------------------------------------------------------------- camera and keys
