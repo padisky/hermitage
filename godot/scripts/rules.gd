@@ -181,6 +181,8 @@ static func covers(slot: String, kind: String, part: String, l: Vector3) -> Stri
 # ---------------------------------------------------------------- the body in layers
 
 static var bone := 1.7 ## how much more a bone stands than flesh and real bone would: a blade often stops at it
+static var column := true ## something thick does not bore through a spine, it snaps it. SNAP: J, a man and a troll
+const SNAP := [700.0, 9000.0]
 static var keen := 1.5 ## an edge that is stopped in a bone does not snap it as easily as a club does
 
 static func _l(n: String, t: float, res: float, bleed := 0.0, brk := 0.0) -> Dictionary:
@@ -347,7 +349,10 @@ static func strike(part: String, w: Dictionary, m: float, v: float, z := 0.0, be
 				continue
 			var a := minf(r0, r + x * slope)
 			var area: float = edge * (w.get("t0", .0025) + w.get("wedge", .2) * x) if edge > 0.0 else PI * a * a
-			e -= q.res * area * .004 * (2.4 if q.bone and edge > 0.0 else 1.0)
+			var cost: float = q.res * area * .004 * (2.4 if q.bone and edge > 0.0 else 1.0)
+			if column and q.n == "Spine" and edge == 0.0:
+				cost = minf(cost, SNAP[int(k >= 1.0)] * bone * .004 / q.t)
+			e -= cost
 			if e > 0.0:
 				y += .004
 				x += .004

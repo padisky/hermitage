@@ -47,6 +47,7 @@ func _strikes() -> void:
 	R.bone = 1.0
 	R.keen = 1.0
 	R.hide = 1.8e6
+	R.column = false
 	for c in d.man:
 		var w: Dictionary = (R.STAB if c.k == "stab" else R.JAB if c.k == "knife" else R.WEAPONS[c.k]).w.duplicate()
 		if w.has("edge") and c.at != null and R.on_neck(c.part, w.get("at", Vector3(c.at.x, c.at.y, c.at.z))):
@@ -64,6 +65,7 @@ func _strikes() -> void:
 		_same(R.strike(c.part, w, c.m, c.v, c.z), c.r, "%s on %s (%s)" % [c.k, c.part, c.arm])
 	for c in d.troll:
 		_same(R.strike(c.part, {R = c.R, sharp = c.sharp, hard = .6}, c.m, c.v, c.z), c.r, "troll %s" % c.part)
+	R.column = true
 	R.bone = ours[0]
 	R.keen = ours[1]
 	R.hide = ours[2]

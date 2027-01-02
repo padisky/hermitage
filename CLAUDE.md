@@ -48,6 +48,7 @@ Works:
 - Breaking wood: `timber.gd` draws it, torn along the grain, with notches from blades, dents and cracks. Walls and platforms break plank by plank where they are hit (`grid()`, `_harm_cells()`, `_hole()` in machine.gd; `CELL` says how tough one plank is). What is left weighs less, lets go of ropes and nails that sat on the broken planks, burns on, and falls when it is cut off below. Stone walls lose stones the same way. Splinters fly and lie about for 80 s (`slivers()` in fx.gd). `tests/wood.gd` checks it
 - Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). `tests/scraps.gd` checks it
 - Heads break where they are hit (`skull.gd`): a hole with its own shape every time, its size follows the blow, brain in the crown, meat and teeth in the face (`bowl()` in models.gd). Three times the bursting force in one blow (`BLAST`), or a third break, and the whole head is gone. A broken head stays on the neck
+- Right through (`pierce.gd`): a spear, sword or splinter that gets through leaves a torn wound on the other side. Speed decides: it stays inside, stands out of the back, or flies on. From 9 cm thick it is a hole you can look through, in skin, clothes and armour, on men and the troll. A log that only just gets through stays in it. One thicker than a man bursts him. `tests/pierce.gd` checks it
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
@@ -67,6 +68,8 @@ Known problems:
 - Stairs, gears, wheels and winches still break as a whole and show no notches. Torn ends are only for the eye, pieces collide as plain boxes. A hole must be three planks wide for a man
 - A sweep with the axe lands where the blade first touches the wall, about half a metre beside the crosshair. A chop from above lands in the middle
 - Guards do not use holes you make, only the gate and the old gap
+- The ready-made machines are too weak to get a log right through a troll. By hand it takes strength 20 and a sharpened log of 20 cm, 2 m long
+- What flies at a hole still hits the body there. A log through the head or a limb takes it off, it leaves no hole
 - Goblins live nowhere in the valley yet. Their skirt is stiff, their face does not move, they cannot climb, throw or carry things off. They sometimes stab each other in the crush
 - The skeleton's bite often does nothing through leather, so the bite parts of `tests/bones.gd` fail about every second run
 - Walking and winding up are still animated, only what strikes and what is struck is physical. The troll's grab and a man's own recoil are not worked out by weight yet
@@ -75,6 +78,7 @@ Known problems:
 Next:
 - Nothing is half done. Ask the owner what comes next, or take up one of these when they bring it up
 - Wood breaking is finished and the owner loves it (2 January 2027): do not change how it looks or feels unasked. Offered as known limits, not asked for yet: stairs, gears and wheels that break the same way, guards who use your holes
+- The owner sends spears and logs through men and trolls and says what feels wrong (how fast it must be, how the holes look)
 - The owner hacks at corpses and loose parts and says what feels wrong (how many blows, how broken heads look, when a head explodes)
 - The owner fights the skeleton and says what feels wrong (how tough, how fast it crawls, the bite). Real sounds for it. Where it lives in the valley
 - The owner plays against goblins and says what feels wrong (too shy or too bold, how fast they wreck a machine). Real voices for them. Where they live, and the goblin king

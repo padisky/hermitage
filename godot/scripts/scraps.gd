@@ -9,6 +9,7 @@ const Mo := preload("res://scripts/models.gd")
 const Ma := preload("res://scripts/machine.gd")
 const Bones := preload("res://scripts/bones.gd")
 const Skull := preload("res://scripts/skull.gd")
+const Pierce := preload("res://scripts/pierce.gd")
 
 
 ## all torn off parts around this spot
@@ -81,6 +82,10 @@ static func hit(p, by: Dictionary, pt: Vector3, n: Vector3, m: float, v: float, 
 	p.broke = p.broke or broken
 	p.dmg = minf(1.0, p.dmg + .3)
 	f._mark(p, pt, n, h, cut, broken)
+	if h.through and not h.severed and not edged:
+		var run := Pierce.line(f, p, pt, n)
+		if run:
+			Pierce.show(f, p, run, h, 0.0)
 	if h.pierced:
 		g.fx.spray(pt, int(8 + minf(20.0, h.depth * 90.0)), 1.5, -n)
 	if h.severed:

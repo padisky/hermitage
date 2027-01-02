@@ -1059,6 +1059,20 @@ static func slab(mesh: Mesh, tf: Transform3D, at: Vector3, n: Vector3, brain := 
 	return _sheet(vs, cs, N + 1, func(_x: Vector3) -> Vector3: return n)
 
 
+## a hole right through a mesh, along y of the space of tf. rim: how far its edge is from the middle at an angle, most: no
+## spot of it is further. The same mesh comes back when the hole is somewhere else, null when nothing is left
+static func pipe(mesh: Mesh, tf: Transform3D, rim: Callable, most: float) -> Mesh:
+	var v0: PackedVector3Array = tf * (raw_of(mesh)[0] as PackedVector3Array)
+	var far := PackedFloat32Array()
+	far.resize(v0.size())
+	var hit := false
+	for i in v0.size():
+		var l := Vector2(v0[i].x, v0[i].z).length()
+		far[i] = l / (rim.call(atan2(v0[i].z, v0[i].x)) if l < most * 1.5 else most) - 1.0
+		hit = hit or far[i] < 0.0
+	return _keep(mesh, far) if hit else mesh
+
+
 ## only what has a positive number stays
 static func _keep(mesh: Mesh, far: PackedFloat32Array) -> ArrayMesh:
 	var a := raw_of(mesh)

@@ -11,6 +11,7 @@ const Wi := preload("res://scripts/wield.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Bones := preload("res://scripts/bones.gd")
 const Goblin := preload("res://scripts/goblin.gd")
+const Pierce := preload("res://scripts/pierce.gd")
 const Scraps := preload("res://scripts/scraps.gd")
 const Skull := preload("res://scripts/skull.gd")
 
@@ -184,6 +185,8 @@ var arm_node: Node3D = null
 var arm_dam := 0.0
 var arm_p := {} ## the weapon itself, whole or what is left of it
 var spurts: Array[Dictionary] = [] ## arteries that are open: p, at, n, t, k
+var been := {} ## what is going through him already, and until when: it does not hit him a second time
+var soon: Array[Dictionary] = [] ## something is on its way through him: what happens (f) when it gets there (t)
 var shd := {}
 var shd_node: Node3D = null
 var worn := {}
@@ -910,6 +913,10 @@ func vitals(dt: float) -> void:
 
 func bleed_out(dt: float) -> void:
 	_nap(dt)
+	for q in soon.duplicate():
+		if q.t <= sim.time:
+			soon.erase(q)
+			q.f.call()
 	for q in spurts:
 		q.t -= dt
 		if q.p.gone or not q.p.node:
@@ -1321,7 +1328,7 @@ func describe(p: Part, h: Dictionary, by: Dictionary, sharp: bool) -> void:
 	if h.has("piece") and not h.pierced:
 		t += ". The %s %s" % [h.piece.name, "stops the edge" if sharp else "takes the worst of it"]
 	elif h.pierced:
-		t += ", %d cm deep: %s" % [maxi(1, roundi(h.depth * 100)), join(thru)]
+		t += ", %s: %s" % ["right through" if h.has("run") else "%d cm deep" % maxi(1, roundi(h.depth * 100)), join(thru)]
 	if not brk.is_empty():
 		t += ". Broken: " + join(brk)
 	if not cru.is_empty():
@@ -1388,6 +1395,10 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	var man := kind == "man"
 	var burst_at: float = R.BURST[kind].get(p.n, R.BURST[kind].limb) * (C.size * C.size if gob else 1.0)
 	var bursts: bool = not sharp and (Scraps.gives(p, h, burst_at) if dead else h.E0 > burst_at and p.smashed < 8)
+	var way: Vector3 = o.get("way", n)
+	var thick: float = o.get("r", 0.0)
+	if sharp and h.through and not p.limb and h.E0 > burst_at and p.smashed < 8 and Pierce.too_big(p, way, thick):
+		bursts = true # thicker than he is: that leaves no hole
 	_hit_sound(p, pt, h, bursts)
 	if h.has("fell"):
 		strip(h.fell.slot)
@@ -1416,6 +1427,22 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 		for q in h.out:
 			q.f = 1.0
 			q.state = "broken" if q.q.bone else "pierced"
+	# right through him, and out on the other side
+	var run := {}
+	if h.through and h.pierced and not h.severed:
+		run = Pierce.line(self, p, pt, way)
+		if run and a and not Pierce.drive(run, h, a, m, v, thick):
+			run = {}
+			h.through = false
+			h.out[-1].f = .9
+			h.out[-1].state = "torn"
+	if run:
+		h.run = run
+		if a:
+			been[a] = sim.time + run.get("gone", 1.0)
+		h.bored = a != null and thick >= Pierce.WIDE and not h.get("edged", false)
+		if h.bored and man:
+			Pierce.takes(self, p, run, h, thick)
 	if h.blunt and broken:
 		if p.smashed > 0 and h.bleed == 0.0:
 			h.bleed = .5 * sqrt(tough) * R.BLEED
@@ -1432,17 +1459,19 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 			for b in p.inside.get(q.n, []):
 				b.material_override = Mo.mat(0xf01525, "flat")
 	if h.pierced:
-		# out of the wound, back along the way the blade came in, and through the back when it goes through
+		# out of the wound, back along the way the blade came in
 		g.fx.spray(pt, int(16 + minf(40.0, h.bleed * 60.0 + h.depth * 120.0)), 1.9 + minf(1.6, h.E0 / 220.0), -n)
-		if h.through:
-			g.fx.spray(pt + n * C.D, 18, 2.8, n)
-	if full and sharp:
+	if run and a:
+		h.stuck = not run.clean
+	elif full and sharp:
 		h.stuck = h.pierced and (not h.through or by.k == "spear") and h.depth > (.02 if by.k == "axe" else .045)
 	var state := {}
 	for q in h.out:
 		if q.state != "untouched":
 			state[q.n] = q.state
 	var vc: float = m * v / (m + C.M)
+	if run.get("clean", false): # the faster it is gone, the less it takes him along
+		vc = minf(vc, m * v * (1.0 - run.keep) / C.M)
 	var vel := Vector3(root.v.x + n.x * vc * .6, .2, root.v.z + n.z * vc * .6)
 	var falls: bool = vc > C.knock and not crawl
 	if o.has("j"):
@@ -1486,6 +1515,16 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 		through = true
 	elif melee or not a:
 		pass
+	elif run.get("clean", false):
+		soon.append({t = 0.0, f = func(): a.v *= run.keep}) # in the middle of a step the solver would not listen
+		_ignore_all(a)
+		soon.append({t = sim.time + run.gone, f = func():
+			been.erase(a)
+			if sim.bodies.has(a) and a.stick.is_empty():
+				for k in P:
+					if P[k].b:
+						sim.meet_again(a, P[k].b)})
+		through = true
 	elif h.through and full and not h.stuck:
 		a.v *= sqrt(h.left / maxf(1.0, h.E0))
 		_ignore_all(a)
@@ -1493,7 +1532,17 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	elif h.stuck and full and light:
 		# it stays in the wound and rides along
 		var d := (a.v.normalized() if a.v.length() > .1 else -n)
-		a.p += d * h.depth * .8
+		var half := long_half(a)
+		if run or (half > 0.0 and by.k != "axe"): # so far in, or out again, as the blow was strong
+			if half > 0.0:
+				d = way
+			var on: float = run.long + run.over if run else h.depth
+			var back := Pierce.line(self, p, pt, d) if not run else {}
+			if back: # what did not get through must not stand out either
+				on = minf(on, back.long - .025)
+			a.p += d * ((pt - a.p).dot(d) - half + on)
+		else:
+			a.p += d * h.depth * .8
 		a.stick = {im = a.im, ii = a.ii, part = p, l = p.b.to_l(a.p), q = p.b.q.inverse() * a.q}
 		a.im = 0.0
 		a.ii = Vector3.ZERO
@@ -1502,14 +1551,22 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 		a.fly = false
 		through = true
 	elif h.stuck:
-		var j := sim.joint("stab", a, p.b, pt)
-		j.depth = h.depth
-		j.rate = maxf(2.0, v * .8)
-		j.dir = a.q.inverse() * n
+		# held where it went in, and where it came out too, so that it stays in its hole
+		for at in [pt, pt + way * run.long] if run else [pt]:
+			var j := sim.joint("stab", a, p.b, at)
+			j.depth = run.long + run.over if run else h.depth
+			j.rate = maxf(2.0, v * .8)
+			j.dir = a.q.inverse() * (way if run else n)
 		if not light:
 			pin = true
 		through = true
 		_ignore_all(a)
+	if run:
+		var show := func(): Pierce.show(self, p, run, h, thick, o.get("cut", Vector3.ZERO))
+		if a and a.stick.is_empty(): # its point needs a moment to get there
+			soon.append({t = sim.time + run.long / maxf(2.0, v), f = show})
+		else:
+			show.call()
 	if h.severed or broken and h.E0 > 60.0 or h.pierced and h.depth > C.D * .9:
 		cry(3, "limb" if h.severed and man else "")
 	elif h.E0 > 25.0 or h.pierced:
@@ -1730,6 +1787,8 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 		return false
 	if (a.door and rag) or by.is_empty() or p.loose or p.cool > t or blend > 0.0 or a.held:
 		return false
+	if been.get(a, 0.0) > t:
+		return true
 	if _shield_stops(a, pt):
 		g.Mind.hit_by(self, a, g)
 		return true
@@ -1758,6 +1817,15 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 		return false
 	var edge: bool = by.k == "axe" and full
 	var sharp := edge or pointed
+	var way := n
+	if pointed: # a point goes where it aims, whichever way the skin lies there
+		way = Vector3.ZERO
+		way[po.ax] = po.sg
+		way = a.q * way
+		var along := (a.vel_at(ra) - p.b.vel_at(pt - p.b.p)).dot(way)
+		if not mine and a.im > 0.0 and along > v:
+			v = along
+			m = 1.0 / S.w_at(a, ra, way)
 	if full:
 		m = a.m
 		v = a.v.length()
@@ -1784,7 +1852,7 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 	h.edged = edge
 	if not mine:
 		g.Mind.hit_by(self, a, g)
-	return land(p, a, by, pt, n, m, v, h, {full = full, sharp = sharp, by_hand = by_hand})
+	return land(p, a, by, pt, n, m, v, h, {full = full, sharp = sharp, by_hand = by_hand, way = way, r = w.R})
 
 
 func _shield_stops(a: S.Body, pt: Vector3) -> bool:
@@ -3513,6 +3581,10 @@ func _reshape(p: Part, pt: Vector3, n: Vector3, h: Dictionary, cut: Vector3, bro
 		w.W = minf(w.W, (z * p.h).length() * .4)
 		w.D = minf(half * .6, lerpf(.012, .034, k) * sz + w.W * .4)
 		w.lip = w.W * .32
+		if h.get("exit", false): # the skin bursts outwards
+			w.L = minf(long, maxf(w.L, w.W * 1.15) * 1.5)
+			w.W = minf(w.W * 1.8, (z * p.h).length() * .4)
+			w.lip = w.W * .8
 		w.bone = edge and (broken or h.out.any(func(q): return q.q.bone and q.state != "untouched")) and p.n != "belly"
 	else:
 		var plate: bool = stopped and h.piece.kind == "plate"
@@ -3548,7 +3620,7 @@ func _reshape(p: Part, pt: Vector3, n: Vector3, h: Dictionary, cut: Vector3, bro
 func _mark(p: Part, pt: Vector3, n: Vector3, h: Dictionary, cut: Vector3, broken := false, thick := 0.0) -> void:
 	if p.gone:
 		return
-	var real := _reshape(p, pt, n, h, cut, broken, thick)
+	var real: bool = h.get("bored", false) or _reshape(p, pt, n, h, cut, broken, thick)
 	if h.has("piece") and not h.pierced:
 		return
 	var sz: float = 1.0 if kind == "man" else 2.0
@@ -3562,7 +3634,7 @@ func _mark(p: Part, pt: Vector3, n: Vector3, h: Dictionary, cut: Vector3, broken
 	d.position = p.tf.affine_inverse() * pt
 	d.sorting_offset = 1.0
 	if h.pierced:
-		var wide: float = .19 if h.get("edged", false) else .075
+		var wide: float = .19 if h.get("edged", false) else clampf(thick * 2.6, .13, .3) if h.get("exit", false) else .075
 		d.texture_albedo = Mo.smear_tex() if real else Mo.gash_tex()
 		d.texture_orm = Mo.wet_tex()
 		d.size = Vector3(wide, .16, clampf(.03 + h.depth * .3, .04, .075)) * sz

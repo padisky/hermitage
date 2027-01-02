@@ -15,6 +15,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/bones.gd | the skeleton: what blows do to bare bone, falling apart, crawling, biting, its jaw |
 | scripts/goblin.gd | goblins: their body, the gang, sneaking, stabbing and running, sawing ropes and pulling off gears |
 | scripts/skull.gd | how a head breaks: a hole where it was hit, each with its own shape, or the whole head gone (`BLAST`). `warm()` measures all heads while the game loads, a new head model has to be added there |
+| scripts/pierce.gd | what goes right through somebody: where it comes out, how far it goes on (`DRAG`), the torn wound behind, holes you can look through (`WIDE` and thicker) |
 | scripts/scraps.gd | blows on the dead and on torn off parts: cut off, chopped in two, burst, crushed by stones. The living are not touched by it |
 | scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
@@ -54,6 +55,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/bones.gd`: the skeleton. Names: wounds crawl bite fight
 - `--headless --path godot --script res://tests/goblin.gd`: goblins. Names: sneak body rope spring chain high gear axle wagon fall caught
 - `--headless --path godot --script res://tests/scraps.gd`: corpses and loose parts that get cut, crushed and chopped in two. Names: limbs skull loose kinds stone living places. Pictures, with a window: `-- pics <folder> man goblin troll half blast`, add `grimy` for the grimy look, `heads` for a sheet of twelve broken heads each
+- `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
@@ -95,6 +97,7 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - One blow runs into the next: `open()` says when, `start_blow()` shortens the way, `want` in game.gd keeps an early click for half a second. Foes do it too (`combo` in brain.gd).
 - Shape of an attack: `DRAWN`, `LANDS` and `RUN_OUT` in fighter.gd say where the hand is drawn back, where it lands and where it runs out, for a cut from the right, left, above and below. `_bow()` joins them, `EL_DRAWN` and `EL_OUT` turn the elbow out. The arm is stretched from where the shoulder really is (`far`), less so when somebody stands very close. After changing any of it, run `blades.gd -- reach speeds` and set `DRIVE` in wield.gd again. `shots.gd -- <folder> moves` draws every attack and every way of walking.
 - Weapons and shields (`wield.gd`): the pose only says where the hand wants them, `_drive()` pushes them there with limited strength, `_touch()` finds what they meet. Whatever is met first counts: shield, other weapon, body or machine. There is no blocking by direction. Damage comes from `joules()`, the true speed of the spot that lands; `DRIVE` makes a clean blow worth what the table in rules.gd says. A weapon that only brushes somebody nicks. Foes can hit each other. `guard_p` in game.gd is where the mouse holds your shield, `cover()` in fighter.gd is where a guard has to be. `tests/blades.gd` measures all of it.
+- Right through: `R.strike()` says what force is left, `drive()` in pierce.gd what becomes of it: the thing sticks out behind, or it is gone. What happens when its point gets there waits in `soon` in fighter.gd. A speed changed inside `contact()` is lost, the solver works it out anew: do it through `soon`. A thick thing snaps a spine instead of boring through it (`SNAP` in rules.gd).
 - Broken limbs: `HEAVY` and `HANG` in fighter.gd are how stiff and how far they swing, `_haul()` carries them along with the body. Push a body part with `push()`, not with `sim.vpush()`.
 - Dummies have `brain.dummy` and never strike.
 - Whatever is slow the first time goes into `warm()` in models.gd, so that it happens while loading and not in a fight.

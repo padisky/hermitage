@@ -450,6 +450,15 @@ func let_part(a: Body, b: Body) -> void:
 		soft[k] = true
 
 
+## they passed through each other. Once they have come apart they can meet again
+func meet_again(a: Body, b: Body) -> void:
+	var k := key(a, b)
+	ignore.erase(k)
+	if _n:
+		_n.go(UNIGNORE, k)
+	let_part(a, b)
+
+
 func clear() -> void:
 	if _n:
 		_fresh()
