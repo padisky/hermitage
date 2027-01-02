@@ -70,7 +70,8 @@ Known problems:
 - Guards do not use holes you make, only the gate and the old gap
 - The ready-made machines are too weak to get a log right through a troll. By hand it takes strength 20 and a sharpened log of 20 cm, 2 m long
 - What flies at a hole still hits the body there. A log through the head or a limb takes it off, it leaves no hole
-- Without `hermitage.dll` the slow physics gives a script error (`depth_of()` in solver.gd). In the full `test_play.gd` a broken arm swings a little too long (1.10, limit 1.0), alone it passes. The owner knows both and does not want them fixed now
+- Without `hermitage.dll` the slow physics gives a script error (`depth_of()` in solver.gd). The owner knows and does not want it fixed for now
+- In the full `test_play.gd` a broken arm once swung a little too long (1.10, limit 1.0), alone it passes
 - Goblins live nowhere in the valley yet. Their skirt is stiff, their face does not move, they cannot climb, throw or carry things off. They sometimes stab each other in the crush
 - The skeleton's bite often does nothing through leather, so the bite parts of `tests/bones.gd` fail about every second run
 - Walking and winding up are still animated, only what strikes and what is struck is physical. The troll's grab and a man's own recoil are not worked out by weight yet
