@@ -1,6 +1,6 @@
 extends SceneTree
 ## Iron gives way and stays bent, and the blades you can build cut.
-## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [bench] [whirl]
+## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [bench] [whirl] [foes]
 ## -- make  writes the ready-made "Saw bench" and "Whirling blades" again
 ## Pictures, with a window: -- pics <folder> [names]
 
@@ -73,7 +73,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "bench", "whirl"]:
+	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "bench", "whirl", "foes"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -408,9 +408,11 @@ func _whirl_plan() -> void:
 		var o := {k = "beam", mat = "Iron", blade = "long", t = 2, t2 = 10, a = [0, 1.9, -1.1], b = [1.5 * d, 1.9, -1.1]}
 		g.ed._lay(o, Vector3.BACK)
 		g.mach.add_part(o)
-		var arm := bar(Vector3(0, 1.9, -1.1), Vector3(0, 1.9 + 1.5 * d, -1.1), 12)
+		var arm := bar(Vector3(0, 1.9, -1.1), Vector3(0, 1.9 + 1.4 * d, -1.1), 12, {mat = "Ironwood"})
 		g.rebuild()
+		g.ed.opt.axehead.t2 = 20
 		g.ed.make_axe({id = int(arm.id), at = Vector3(.06 * d, 1.9 + 1.3 * d, -1.1)})
+		g.ed.opt.axehead.t2 = 30
 
 
 func load_ready(n: String, at: Vector3) -> void:
@@ -438,11 +440,35 @@ func _bench() -> void:
 func _whirl() -> void:
 	load_ready("Whirling blades", Vector3(0.4, 0, 2.0))
 	var x: Dictionary = g.mach.parts.filter(func(p): return p.k == "axle")[0]
-	ticks(150)
-	var w := spin(x)
-	var all := g.mach.live.values().filter(func(l): return l.p.has("blade")).size()
+	var at := []
+	for i in 6:
+		ticks(60)
+		at.append(snappedf(spin(x), .1))
+	var all: int = g.mach.live.values().filter(func(l): return l.p.has("blade")).size()
+	ok("the whirling blades turn by hand and hold together", at[-1] > 5.0 and all == 4, "rad/s every second: %s, %d blades, worn %s" % [at, all, worn()])
 
-	ok("the whirling blades turn by hand and hold together", w > 5.0 and all == 4, "%.1f rad/s, %d blades, worn %s" % [w, all, worn()])
+
+## everybody against the blades and against the saw
+func _foes() -> void:
+	for kind in ["man", "troll", "skeleton", "goblin"]:
+		for with in ["saw"] if kind == "skeleton" else ["blades", "saw"]: # it crawls away below the blades
+			var x: Dictionary
+			if with == "saw":
+				x = saw_bench()[0]
+				g.mach.links.pop_back()
+				g.mach.parts.pop_back()
+				go()
+			else:
+				_whirl_plan()
+				x = g.mach.parts.filter(func(p): return p.k == "axle")[0]
+				go()
+			drive(x, -9.0 if with == "blades" else 22.0, 60) # the crank only turns one way
+			var f = g.call_man("", true) if kind == "man" else g.call_troll() if kind == "troll" else g.call_bones() if kind == "skeleton" else g.call_goblins()[0]
+			f.place(Vector3(1.0, 0, -1.1) if with == "blades" else (Vector3(.33, 0, 0) if kind != "troll" else Vector3(.3, 0, -.38)), 0.0)
+			drive(x, -9.0 if with == "blades" else 22.0, 100)
+			ok("%s against the %s" % [kind, with], f.bleed > 0.0 or f.dead or f.P.values().any(func(p): return p.gone or p.dmg > 0.0) or "Cracked" in g.hud.last() or "Broken" in g.hud.last(), "bleed %.2f, dead %s, lost %s, %.1f rad/s, %s" % [f.bleed, f.dead, f.P.values().filter(func(p): return p.gone).map(func(p): return p.n), spin(x), g.hud.last().left(110)])
+			for k in g.foes.duplicate():
+				k.dead = true
 
 
 # ---------------------------------------------------------------- pictures
