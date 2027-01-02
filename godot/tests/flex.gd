@@ -217,6 +217,11 @@ func _drop(flex: int) -> void:
 	if not l:
 		return ok(how + "falls off without breaking", false, str(g.hud.last()))
 	ok(how + "that lies on the ground can be picked up", l.segs.is_empty() and g._loose(l.body) and l.body.p.y < .3, "%d pieces, %d kg, y %.2f" % [l.segs.size(), int(l.body.m), l.body.p.y])
+	g.frame(1.0)
+	l.body.p.y += 1.0
+	l.body.lp = l.body.p
+	g.frame(1.0)
+	ok("and its picture comes along", l.node.position.distance_to(l.body.p) < .01 and l.bones != null and absf(l.bones.get_bone_pose_position(0).y) < .001)
 
 
 ## you stand on a plank

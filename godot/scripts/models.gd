@@ -585,17 +585,21 @@ static func supple(l: M.Live) -> void:
 		k.reset_bone_pose(i)
 	var far := PackedFloat32Array() # where the triangles are cut
 	for i in xs.size() - 1:
-		var n := ceili((xs[i + 1] - xs[i]) / (.16 if l.p.k != "platform" else .3))
+		var n := ceili((xs[i + 1] - xs[i]) / (.25 if l.p.k != "platform" else .45))
 		for j in n:
 			if i + j > 0:
 				far.append(lerpf(xs[i], xs[i + 1], float(j) / n))
+	var done := {}
 	for m in l.node.find_children("*", "MeshInstance3D", true, false):
 		var tf: Transform3D = m.transform
 		var o: Node = m.get_parent()
 		while o != l.node:
 			tf = o.transform * tf
 			o = o.get_parent()
-		m.mesh = _boned(raw_of(m.mesh), tf, ax, xs, far)
+		var from := [m.mesh, tf] # some are there twice: one is seen, one throws the shadow
+		if not done.has(from):
+			done[from] = _boned(raw_of(m.mesh), tf, ax, xs, far)
+		m.mesh = done[from]
 		if m.get_parent() != l.node:
 			m.get_parent().remove_child(m)
 			l.node.add_child(m)
@@ -614,13 +618,51 @@ static func _boned(r: Array, tf: Transform3D, ax: int, xs: PackedFloat32Array, f
 	var ix: PackedInt32Array = r[2]
 	var vs := PackedVector3Array()
 	var ns := PackedVector3Array()
+	# between two cuts all corners hang on the same two bones
+	var nf := far.size()
+	var two: Array[PackedInt32Array] = []
+	var of := PackedInt32Array()
+	for i in nf + 1:
+		var k := clampi(xs.bsearch(far[i] - .001 if i < nf else far[nf - 1] + .001, false) - 1, 0, xs.size() - 2)
+		of.append(k)
+		two.append(PackedInt32Array([k, k + 1, 0, 0, k, k + 1, 0, 0, k, k + 1, 0, 0]))
+	var bones := PackedInt32Array()
+	var ws := PackedColorArray() # four numbers a corner, and quick to fill
 	for t in range(0, ix.size(), 3):
-		var pv: Array[Vector3] = [v0[ix[t]], v0[ix[t + 1]], v0[ix[t + 2]]]
+		var a := v0[ix[t]]
+		var b := v0[ix[t + 1]]
+		var c := v0[ix[t + 2]]
+		var xa := a[ax]
+		var xb := b[ax]
+		var xc := c[ax]
+		var hi := maxf(xa, maxf(xb, xc))
+		var i := far.bsearch(minf(xa, minf(xb, xc)) + .001)
+		if i >= nf or far[i] >= hi - .001: # most are small: nothing to cut
+			vs.append(a)
+			vs.append(b)
+			vs.append(c)
+			ns.append(n0[ix[t]])
+			ns.append(n0[ix[t + 1]])
+			ns.append(n0[ix[t + 2]])
+			bones.append_array(two[i])
+			var k := of[i]
+			var x0 := xs[k]
+			var x1 := xs[k + 1]
+			var w := smoothstep(x0, x1, xa)
+			ws.append(Color(1.0 - w, w, 0.0, 0.0))
+			w = smoothstep(x0, x1, xb)
+			ws.append(Color(1.0 - w, w, 0.0, 0.0))
+			w = smoothstep(x0, x1, xc)
+			ws.append(Color(1.0 - w, w, 0.0, 0.0))
+			continue
+		var pv: Array[Vector3] = [a, b, c]
 		var pn: Array[Vector3] = [n0[ix[t]], n0[ix[t + 1]], n0[ix[t + 2]]]
-		var lo := minf(pv[0][ax], minf(pv[1][ax], pv[2][ax]))
-		var hi := maxf(pv[0][ax], maxf(pv[1][ax], pv[2][ax]))
-		var i := far.bsearch(lo + .001)
-		while i < far.size() and far[i] < hi - .001:
+		while true:
+			var n := vs.size()
+			if i >= nf or far[i] >= hi - .001:
+				_fan(vs, ns, pv, pn)
+				_hang(vs, n, ax, xs, of[i], two[i], bones, ws)
+				break
 			# what lies before this cut is done, the rest goes on
 			var av: Array[Vector3] = []
 			var an: Array[Vector3] = []
@@ -639,43 +681,35 @@ static func _boned(r: Array, tf: Transform3D, ax: int, xs: PackedFloat32Array, f
 				if d * e < 0.0:
 					var s := d / (d - e)
 					var x := pv[k].lerp(pv[q], s)
-					var n := pn[k].lerp(pn[q], s)
+					var m := pn[k].lerp(pn[q], s)
 					av.append(x)
-					an.append(n)
+					an.append(m)
 					bv.append(x)
-					bn.append(n)
+					bn.append(m)
 			_fan(vs, ns, av, an)
+			_hang(vs, n, ax, xs, of[i], two[i], bones, ws)
 			pv = bv
 			pn = bn
 			i += 1
-		_fan(vs, ns, pv, pn)
-	var bones := PackedInt32Array()
-	var ws := PackedFloat32Array()
-	bones.resize(vs.size() * 4)
-	ws.resize(vs.size() * 4)
-	for i in vs.size():
-		var x := vs[i][ax]
-		var k := clampi(xs.bsearch(x, false) - 1, 0, xs.size() - 2)
-		var w := smoothstep(xs[k], xs[k + 1], x)
-		bones[i * 4] = k
-		bones[i * 4 + 1] = k + 1
-		ws[i * 4] = 1.0 - w
-		ws[i * 4 + 1] = w
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = vs
 	a[Mesh.ARRAY_NORMAL] = ns
 	a[Mesh.ARRAY_BONES] = bones
-	a[Mesh.ARRAY_WEIGHTS] = ws
-	var flat := PackedFloat32Array() # burnt wood asks where a spot is while the wood is straight
-	flat.resize(vs.size() * 3)
-	for i in vs.size():
-		for j in 3:
-			flat[i * 3 + j] = vs[i][j]
-	a[Mesh.ARRAY_CUSTOM0] = flat
+	a[Mesh.ARRAY_WEIGHTS] = ws.to_byte_array().to_float32_array()
+	a[Mesh.ARRAY_CUSTOM0] = vs.to_byte_array().to_float32_array() # burnt wood asks where a spot is while the wood is straight
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	return mesh
+
+
+## the corners from number n on hang on these two bones
+static func _hang(vs: PackedVector3Array, n: int, ax: int, xs: PackedFloat32Array, k: int, two: PackedInt32Array, bones: PackedInt32Array, ws: PackedColorArray) -> void:
+	for i in range(n, vs.size()):
+		if (i - n) % 3 == 0:
+			bones.append_array(two)
+		var w := smoothstep(xs[k], xs[k + 1], vs[i][ax])
+		ws.append(Color(1.0 - w, w, 0.0, 0.0))
 
 
 static func _fan(vs: PackedVector3Array, ns: PackedVector3Array, v: Array[Vector3], n: Array[Vector3]) -> void:

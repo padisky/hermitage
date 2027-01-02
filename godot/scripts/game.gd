@@ -309,7 +309,11 @@ func _open(c: Dictionary) -> void:
 func _made(l: M.Live) -> void:
 	l.node = Mo.part(l.p, l.cuts)
 	world.add_child(l.node)
-	if not l.segs.is_empty():
+	if l.segs.is_empty():
+		pass
+	elif sim.time > 0.0: # both halves of what snapped at once would make the picture stumble
+		_soon.append(l)
+	else:
 		Mo.supple(l)
 	if l.p.k == "winch":
 		l.node2 = Mo.winch_frame()
@@ -318,6 +322,19 @@ func _made(l: M.Live) -> void:
 		l.node2.rotation.y = l.p.get("yaw", 0.0)
 	_show(l)
 	fire.made(l)
+
+
+var _soon: Array = [] ## bends, but its picture cannot yet. One a moment
+
+
+func _limber() -> void:
+	while not _soon.is_empty():
+		var l: M.Live = _soon.pop_front()
+		if mach.live.get(int(l.p.id)) == l and not l.segs.is_empty() and not l.bones:
+			Mo.supple(l)
+			_tint.erase(int(l.p.id))
+			fire.redrawn(l)
+			return _show(l)
 
 
 ## it has new notches
@@ -918,6 +935,7 @@ func tick(dt: float) -> void:
 		b.lp = b.p
 		b.lq = b.q
 	_arrive(dt)
+	_limber()
 	_trees(dt)
 	# whoever is far away and knows nothing stands still until you come near
 	var near := foes.filter(func(f): return not f.brain.has("home") or f.brain.mood != "calm" or absf(f.root.p.x - me.root.p.x) + absf(f.root.p.z - me.root.p.z) < 120.0)
@@ -991,9 +1009,10 @@ func frame(k: float) -> void:
 	for l in mach.live.values():
 		if l.body and l.p.k != "pulley":
 			var b: S.Body = l.body
-			if l.bones:
-				if l.shown_p == Vector3.INF or l.segs.any(func(x): return x.sp != x.p or x.lp != x.p):
+			if l.bones or not l.segs.is_empty():
+				if l.shown_p == Vector3.INF or b.sp != l.shown_p or b.sq != l.shown_q or l.segs.any(func(x): return x.sp != x.p or x.lp != x.p):
 					l.shown_p = b.sp
+					l.shown_q = b.sq
 					_show(l)
 			elif b.sp != l.shown_p or b.sq != l.shown_q: # what lies still stays as it was drawn
 				l.shown_p = b.sp
