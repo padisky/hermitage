@@ -9,6 +9,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/machine.gd | building parts, blueprint to physics, how things break |
 | scripts/fighter.gd | one body for you, men and troll: wounds, walking, blows |
 | scripts/wield.gd | weapons and shields in the hands as real things: weight, speed, what they touch |
+| scripts/builds.gd | the four bodies of the men: which heads fit, how often they come, weight, strength, fat and muscle. `only` forces one body for a test |
 | scripts/brain.gd | how the others fight |
 | scripts/mind.gd | what those in the valley see and hear, how they call for help, search, lose heart, flee and beg |
 | scripts/troll.gd | what the troll does: slam, sweep, grab and throw, boulders |
@@ -19,7 +20,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/scraps.gd | blows on the dead and on torn off parts: cut off, chopped in two, burst, crushed by stones. The living are not touched by it |
 | scripts/flex.gd | bending wood: which parts bend, how far, how they turn stiff again, how they snap |
 | scripts/iron.gd | iron that gives way and stays bent: where it starts (`SOFT`), when it tears (`TEAR`), blows that bend it (`shove()`), plates with bulges and curled holes, warped gears |
-| scripts/blades.gd | the long blade, the axe head and the saw you can build: which side is sharp (`tool()`), what they do to people, wood and ropes, how they look |
+| scripts/blades.gd | the long blade, the axe head and the saw you can build: which side is sharp (`tool()`), what they do to people, wood and ropes, how they look. `ahead()` finds points and edges one step before they touch somebody, `_ram()` what pushes behind them |
 | scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
@@ -33,7 +34,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/ui.gd | colours, letters and buttons of all panels |
 | scripts/land.gd, models.gd, fx.gd, sfx.gd, hud.gd | the look, the sound, the words |
 | scripts/look.gd | light, sky, weather, pixels, ink. `HOURS` and `SKIES` at the top hold all colours and strengths of the clean look, `GRIM` the hours of the grimy one; `set_` the switches of the look on screen, `other` those of the other. `use()` changes over. Your own settings are kept in `user://look.cfg` |
-| tools/cut_troll.py, cut_men.py, cutter.py, build_model.gd | cut the troll out of TrollTexture.fbx, and the body and six heads of the men out of BodyTexture.fbx and HeadTextures.fbx (needs Blender), and write models/troll.res and men.res. Hair and beards are grown by cut_men.py. How to run them stands at the top of each. `SHAPE` in models.gd is the outline of the cut body: clothes and armour follow it |
+| tools/cut_troll.py, cut_men.py, cutter.py, build_model.gd | cut the troll out of TrollTexture.fbx, and the four bodies and six heads of the men out of BodyTexture.fbx, FatBody, MuscularBody, SkinnyBody and HeadTextures.fbx (needs Blender), and write models/troll.res and men.res. Hair and beards are grown by cut_men.py. How to run them stands at the top of each. `SHAPE` in models.gd is the outline of the cut body: clothes and armour follow it |
 | tools/make_sounds.py | makes the footsteps, the blows on flesh, wood and dull metal, rain, thunder and fire. `MY_STEPS` and `STEPS` in game.gd are how loud your own steps and those of others are |
 | tools/cut_voices.py | cuts the recordings in ../Sounds into single cries, chops, tears and groaning wood (man_*, hack, tear, tension), needs Blender. Seconds and loudness stand at its top |
 | tools/cut_skeleton.py | takes the skeleton in SkeletonTexture.fbx apart (needs Blender), then build_model.gd writes models/skeleton.res |
@@ -59,11 +60,12 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick arm down
 - `--headless --path godot --script res://tests/bones.gd`: the skeleton. Names: wounds crawl bite fight
 - `--headless --path godot --script res://tests/goblin.gd`: goblins. Names: sneak body rope spring chain high gear axle wagon fall caught
+- `--headless --path godot --script res://tests/bodies.gd`: the four bodies. Names: blows fight. Pictures, with a window: `-- pics <folder> stand necks wear armour act dead`
 - `--headless --path godot --script res://tests/scraps.gd`: corpses and loose parts that get cut, crushed and chopped in two. Names: limbs skull loose kinds stone living places. Pictures, with a window: `-- pics <folder> man goblin troll half blast`, add `grimy` for the grimy look, `heads` for a sheet of twelve broken heads each
 - `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire groan rope ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
-- `--headless --path godot --script res://tests/iron.gd`: iron that bends, and blades. Names: load stone post tear blow hold sheet gear tools blade axe saw flesh rope wall bench whirl foes. `-- make` writes "Saw bench" and "Whirling blades" again. Pictures, with a window: `-- pics <folder> beam post plate gear blades saw ready`
+- `--headless --path godot --script res://tests/iron.gd`: iron that bends, and blades. Names: load stone post tear blow hold sheet gear tools blade axe saw flesh rope wall bench whirl foes ram. `-- make` writes "Saw bench" and "Whirling blades" again. Pictures, with a window: `-- pics <folder> beam post plate gear blades saw ready`
 - `--headless --path godot --script res://tests/spokes.gd`: parts that turn with gears, wheels and axles. Names: arm axle mill kinds tools rod move jam tear hit. `-- make` writes "Whirling beams" again
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again

@@ -13,6 +13,7 @@ var dt := 1.0 / 60.0
 
 func _initialize() -> void:
 	seed(5)
+	F.Builds.only = "" # the numbers below were measured on the first body
 	g = load("res://main.tscn").instantiate()
 	g.keys_on = false
 	root.add_child(g)

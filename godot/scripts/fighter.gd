@@ -1282,8 +1282,8 @@ func strike_at(p: Part, pt: Vector3, w0: Dictionary, m: float, v: float, z: floa
 			z /= minf(1.0, p.h.z / MAN.parts[b][2].z)
 			if b != "head":
 				w.fat = build == "fat"
-				w.thin = C.thin
-				w.more = (C.flesh if w.fat else C.meat).get(b, 0.0)
+				w.lean = C.lean
+				w.more = (C.flesh if w.fat else C.meat).get(b, 0.0) * (.5 if p.limb else 1.0) # on a limb the flesh gives way
 		if not w.sharp > .3 and l.y > -.05 and p.n == "head":
 			at.x = 0.0
 		w.at = at

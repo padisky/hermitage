@@ -296,7 +296,7 @@ static func strike(part: String, w: Dictionary, m: float, v: float, z := 0.0, be
 	if w.has("more") and lay[-1].n != "Back of the neck": # what is between the skin of a fat or a muscular man and his bones
 		for q in lay:
 			if not q.bone and q.n != "Skin":
-				q.t *= w.thin
+				q.t *= w.lean
 		if w.more > 0.0:
 			if w.fat:
 				lay.insert(1, _l("Fat", w.more, 3e5, .02))

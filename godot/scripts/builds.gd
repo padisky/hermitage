@@ -54,7 +54,7 @@ static func body(b: String) -> Dictionary:
 	c.girth = was.girth # how much further the trunk reaches: front, back, side
 	c.flesh = was.flesh if b == "fat" else {} # m of fat under the skin
 	c.meat = was.flesh if b == "muscular" else {} # m of muscle more than others have
-	c.thin = .78 if b == "skinny" else 1.0
+	c.lean = .78 if b == "skinny" else 1.0
 	for n in ["blood", "fatal", "floor"]:
 		c[n] *= pow(c.M / F.MAN.M, .6)
 	c.D *= pow(c.M / F.MAN.M, .33)

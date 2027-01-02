@@ -578,3 +578,25 @@ CHANGED
 - Iron gears and wheels warp and then fall off in one piece. Iron axles that give
   way are bent
 - The test while building says when iron will bend
+
+==============================================================================
+#41 - 2 January 2027 - Four kinds of men
+==============================================================================
+NEW
+- Men now come in four bodies: an ordinary, a muscular, a skinny and a fat one,
+  each with faces that fit it. Clothes and armour follow the body
+- Muscular men weigh 116 kg and are a third stronger. Their muscles keep a blade
+  from going deep
+- Skinny men weigh 49 kg, are weaker and a little quicker, have less blood, and
+  are easy to knock over
+- Fat men weigh 170 kg, are slow and hard to push. Fat keeps a weak stab away
+  from the guts, and they have more blood to lose
+CHANGED
+- A long blade on a swinging or falling log goes in point first, with the weight
+  of the whole log behind it. It stays in the wound or comes out at the back
+- Every blade you build now hits with the weight of all that is nailed to it
+- The mail hood covers the back of the head
+FIXED
+- Such a blade used to slide off sideways and do nothing
+- After you left the game with Esc while cranking, the crank did nothing the
+  next time until you pressed F twice

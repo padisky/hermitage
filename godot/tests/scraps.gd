@@ -136,7 +136,15 @@ func _run() -> void:
 
 
 func _limbs() -> void:
+	for b in F.Builds.KINDS:
+		_limbs_of(b)
+
+
+func _limbs_of(build: String) -> void:
+	print("%s body:" % (build if build else "first"))
+	F.Builds.only = build
 	var f := corpse()
+	F.Builds.only = "any"
 	var p = f.P.shin_L
 	var n := swing("axe", func(): return p.tf.origin, func(): return p.loose, 12, p)
 	ok("axe takes the shin off a corpse", p.loose, "%d blows" % n)
@@ -157,7 +165,15 @@ func _skull() -> void:
 
 
 func _loose() -> void:
+	for b in F.Builds.KINDS:
+		_loose_of(b)
+
+
+func _loose_of(build: String) -> void:
+	print("%s body:" % (build if build else "first"))
+	F.Builds.only = build
 	var f := corpse()
+	F.Builds.only = "any"
 	f.wake()
 	f.sever("upperarm_L", Vector3(0, 1, 0))
 	f.sever("head", Vector3(0, 1, 0))
