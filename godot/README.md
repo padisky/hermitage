@@ -17,6 +17,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/skull.gd | how a head breaks: a hole where it was hit, each with its own shape, or the whole head gone (`BLAST`). `warm()` measures all heads while the game loads, a new head model has to be added there |
 | scripts/pierce.gd | what goes right through somebody: where it comes out, how far it goes on (`DRAG`), the torn wound behind, holes you can look through (`WIDE` and thicker) |
 | scripts/scraps.gd | blows on the dead and on torn off parts: cut off, chopped in two, burst, crushed by stones. The living are not touched by it |
+| scripts/flex.gd | bending wood: which parts bend, how far, how they turn stiff again, how they snap |
 | scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
@@ -57,6 +58,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/scraps.gd`: corpses and loose parts that get cut, crushed and chopped in two. Names: limbs skull loose kinds stone living places. Pictures, with a window: `-- pics <folder> man goblin troll half blast`, add `grimy` for the grimy look, `heads` for a sheet of twelve broken heads each
 - `--headless --path godot --script res://tests/pierce.gd`: what goes right through. Names: spear fast log stays man ram stab. Pictures, with a window: `-- pics <folder> troll man spear stays`, add `grimy`
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
+- `--headless --path godot --script res://tests/flex.gd`: bending wood, Ballista and Catapult. Names: load kinds snap blow post loose hold stone fire ballista catapult. Pictures, with a window: `-- pics <folder> beam plank snap worn post ballista catapult floor`
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again
 - `--headless --path godot --script res://tests/fire.gd`: names: beam house rain man torch rope guard troll
@@ -72,6 +74,9 @@ Not brought over: animals, gathering, crafting, saving a game, strength training
 - The skeleton has `kind == "man"` and `bony == true`, so it moves and fights like a man. What is about flesh asks for `bony` first.
 - Goblins have `kind == "man"` and `gob == true`. Places for the hands are measured on a man and multiplied by `C.size`; wounds are worked out on a man of that size too (`strike_at()`). `job` is what their hands work at, and with `job.hang` they hang from it.
 - A wall or platform with holes has `gone` (the numbers of its missing cells, see `grid()` in machine.gd) and `off` (where the middle of the whole part sits in its body). Each time a plank breaks the part is made anew with a new id; `mach.heirs` holds what it turned into, `mach.took` the energy it needed.
+- Bending wood: a part that bends is a row of 3, 5 or 7 stiff bodies (`segs` in `Live`), joined by `grain` joints. `l.body` is only one of them: use `M.near()`, `spot()`, `hit()`, `solids()`, `span()` and `held_at()`, never `l.body`, for a place on a part. `off` is where a piece sits in the whole part, `sub` marks it as a piece.
+- Bending wood, the joints: all springs of a part come first, all dampers after them, or it sags half as much again. Each piece needs a minimum of spin weight along its length (`weigh()` in flex.gd), or chains on it buzz. `GIVE` in rules.gd times `flex` of the wood times the part's own `flex` (percent) says how far it bends before it snaps; the strength does not change.
+- Wood bends only while you play (`mach.limber`). In build mode and for the load colours it is stiff. At most `MOST` parts bend at once, those that would bend most come first. The picture bends with a small skeleton (`supple()` and `sway()` in models.gd).
 - An inline function (`func(x): ...`) cannot call a static function of its own script in Godot 4.2. Write `self.` before it.
 - A test that swings a weapon has to put the camera in its place too: blows go where the camera looks.
 - Fire: each piece of wood is a row of spots (`Spot` in fire.gd) with heat, flame and wood left. `CHAR` is how fast wood burns away: everything about 100 times faster than real. Burnt wood lowers `bsig` and the strength of its joints, the physics does the rest. Trees, grass and wooden weapons do not burn.

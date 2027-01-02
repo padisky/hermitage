@@ -485,3 +485,27 @@ CHANGED
 - What goes through somebody loses speed
 FIXED
 - The point of a thrown spear could show on the other side without a wound there
+
+==============================================================================
+#36 - 2 January 2027 - Wood that bends
+==============================================================================
+NEW
+- Wood bends. Beams, logs, posts and platforms give way under a weight, swing back
+  when it is gone, and snap only when it gets too much for them
+- Every wood bends in its own way: pine the most, oak less, ironwood the least.
+  Long and thin bends far, short and thick hardly at all
+- A Flexibility slider for beams, logs and platforms while you build. 100% is
+  normal, 0% is stiff as before, 400% is a bow. For a part you have selected it
+  says how many centimetres it gives
+- Two new ready-made machines that shoot with nothing but bent wood: a ballista
+  and a catapult. Hold F at the winch to draw them, E at the lever to shoot, then
+  draw them again
+- Wood that is bent far creaks
+CHANGED
+- Your old machines bend too, at 100%. They carry as much as before. Set the slider
+  to 0% if you want a part stiff
+- Hard blows still break wood at once
+FIXED
+- A stone or log laid loosely on a beam or floor while building fell through it when
+  the machine started
+- Short thick beams fell apart without splinters

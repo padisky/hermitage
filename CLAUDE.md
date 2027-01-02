@@ -46,6 +46,7 @@ Works:
 - Goblins (key 5 or "Call goblins"): the owner's own model (GoblinTexture.fbx), cut by `tools/cut_goblin.py`. 1.3 m, 34 kg, flesh and blood like men, limbs come off at half the force. Three or four share a gang (`_plan()` in goblin.gd): they creep round to where you do not look, freeze when you look at them, dart in, stab, and are off again. They run when hurt or when one dies, and from trolls. Mostly knives, else hammer, crowbar, axe. One or two of them saw through ropes (3 s) and springs (4.5 s) or pull gears and wheels off (3 to 5 s); up to 3 m high they jump up and hang there. Chains are too hard for them. Look at them from 3 m and they drop it and run. Placeholder voices by `tools/make_goblin_sounds.py`. `tests/goblin.gd` checks it
 - Hammer and crowbar are weapons for everyone (`IRONS` in rules.gd)
 - Breaking wood: `timber.gd` draws it, torn along the grain, with notches from blades, dents and cracks. Walls and platforms break plank by plank where they are hit (`grid()`, `_harm_cells()`, `_hole()` in machine.gd; `CELL` says how tough one plank is). What is left weighs less, lets go of ropes and nails that sat on the broken planks, burns on, and falls when it is cut off below. Stone walls lose stones the same way. Splinters fly and lie about for 80 s (`slivers()` in fx.gd). `tests/wood.gd` checks it
+- Bending wood (`flex.gd`): beams, logs and platforms bend under weight and blows before they snap, pine most, ironwood least. Slider "Flexibility" in the build panel (0 = stiff as before, 100 = normal, up to 400); for a selected part it says how many cm it gives. Strength is unchanged. Strongly bent wood creaks. "Ballista" (11 kg bolt, 17 m/s) and "Catapult" (14 kg stone, 10 m far) are ready examples driven by nothing but bent wood: F at the winch, E at the lever. The physics dll needed no change. `tests/flex.gd` checks it
 - Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). `tests/scraps.gd` checks it
 - Heads break where they are hit (`skull.gd`): a hole with its own shape every time, its size follows the blow, brain in the crown, meat and teeth in the face (`bowl()` in models.gd). Three times the bursting force in one blow (`BLAST`), or a third break, and the whole head is gone. A broken head stays on the neck
 - Right through (`pierce.gd`): a spear or sword that gets through leaves a torn wound on the other side. Speed decides: it stays inside, stands out of the back, or flies on. From 9 cm thick (logs, broken beams) it is a hole you can look through, in skin, clothes and armour, on men and the troll. A log that only just gets through stays in it. One thicker than a man bursts him. `tests/pierce.gd` checks it
@@ -65,6 +66,8 @@ Known problems:
 - Many swings at the neck still hit the skull and kill there. A swing seldom takes a head off below strength 2
 - The troll against automatic players, 40 s: one who ducks sweeps and steps out of slams survives 4 of 5, but does not beat it; one who just stands and hits dies 5 of 5, often from one blow to the head. The owner has not yet said whether that is right
 - The skeleton wears no armour, its jaw and rags are stiff pieces, and it lives nowhere in the valley yet: you have to call it. Broken bones always come off at the joint, or shatter
+- Walls, stairs, gears, wheels, axles, stone and iron do not bend, nor do loose things, things that only hang on ropes, or a platform with a hole. At most 60 parts bend at once. Burning wood gets weaker but does not sag more before it breaks
+- Somebody stronger than strength 1 can wind the ready-made ballista and catapult so far that they snap
 - Stairs, gears, wheels and winches still break as a whole and show no notches. Torn ends are only for the eye, pieces collide as plain boxes. A hole must be three planks wide for a man
 - A sweep with the axe lands where the blade first touches the wall, about half a metre beside the crosshair. A chop from above lands in the middle
 - Guards do not use holes you make, only the gate and the old gap
@@ -79,6 +82,7 @@ Known problems:
 
 Next:
 - Nothing is half done. Ask the owner what comes next, or take up one of these when they bring it up
+- The owner has not seen bending wood yet: does it bend too much or too little (`GIVE` in rules.gd), is 100% a good normal, do old machines still feel right, are ballista and catapult strong enough
 - Wood breaking is finished and the owner loves it (2 January 2027): do not change how it looks or feels unasked. Offered as known limits, not asked for yet: stairs, gears and wheels that break the same way, guards who use your holes
 - The owner sends spears and logs through men and trolls and says what feels wrong (how fast it must be, how the holes look)
 - The owner hacks at corpses and loose parts and says what feels wrong (how many blows, how broken heads look, when a head explodes)
@@ -126,7 +130,7 @@ Next:
 ## Lessons that cost time
 Godot:
 - A test hangs without a word when a script has a mistake. Check it first with `--check-only`
-- Names of a test's parts go after `--`. Without it, everything runs
+- Names of a test's parts go after `--`, with spaces between them. Without it, everything runs. Joined by a comma nothing runs, and it still says ALL GOOD
 - test_physics.gd compares with the browser version. A number changed on purpose in rules.gd must be set back there, as `bone` and `hide` are
 - Do not replace a `.wav` that has an `.import` file: the old sound keeps playing. Use a new name
 - A new look needs a picture before it is called done: run a script with a window, save the viewport, look at it. `shot()` in `tests/shots.gd` shows how
