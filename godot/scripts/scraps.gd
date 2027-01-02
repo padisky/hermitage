@@ -269,12 +269,12 @@ static func chop(g, l, e: float, pt: Vector3, n: Vector3) -> void:
 
 # ---------------------------------------------------------------- stones, logs, and being thrown against something
 
-## it was knocked by a thing, or flew against one. n: into the part, s: how fast, e: what the solver says was in it
-static func knocked(p, y: S.Body, pt: Vector3, n: Vector3, s: float, e: float) -> void:
+## it was knocked by a thing, or flew against one. n: into the part, s: how fast, e: what was in it, kg: what is behind the thing
+static func knocked(p, y: S.Body, pt: Vector3, n: Vector3, s: float, e: float, kg: float) -> void:
 	if p.gone or not p.b or p.cool > p.who.sim.time:
 		return
 	# what comes down on it has the ground on the other side
-	var m: float = y.m if y.im > 0.0 and n.y < -.45 and y.m > 12.0 else 2.0 * e / (s * s)
+	var m: float = kg if y.im > 0.0 and n.y < -.45 and kg > 12.0 else 2.0 * e / (s * s)
 	if .5 * m * s * s < 40.0:
 		return
 	var w := {R = Ma.part_r(y.pt) if not y.pt.is_empty() else .3, M = 1e7, tough = p.who.tough, sharp = 0.0, hard = R.MATS.get(y.pt.get("mat", "Stone"), R.MATS.Oak).hard, blunt = 1.0}

@@ -56,6 +56,7 @@ func _run() -> void:
 	var what := OS.get_cmdline_user_args()
 	seed(3)
 	g = load("res://main.tscn").instantiate()
+	load("res://scripts/builds.gd").only = "" # everybody gets the ordinary body, or the numbers are not comparable
 	g.keys_on = false
 	root.add_child(g)
 	for i in 6:

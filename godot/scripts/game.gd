@@ -9,6 +9,7 @@ const F := preload("res://scripts/fighter.gd")
 const Mind := preload("res://scripts/mind.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Wi := preload("res://scripts/wield.gd")
+const Heft := preload("res://scripts/heft.gd")
 const Land := preload("res://scripts/land.gd")
 const Vale := preload("res://scripts/vale.gd")
 const Camp := preload("res://scripts/camp.gd")
@@ -1272,7 +1273,7 @@ func _blocked(a: Wi.Tool, b: Wi.Tool, pt: Vector3, n: Vector3, e: float, e2: flo
 	noise(f, 19.0, .4, null, pt)
 	Mind.struck(t, f, self)
 	f.wear(e * (.12 if b.shield else .16), n)
-	var m: float = 4.0 if a.k == "fist" else minf(f.act.W.kg + .8, 14.0)
+	var m := Wi.weight(a, pt, n)
 	t.carry(-n * Wi.passes(m, t.C.M, sqrt(2.0 * e / m), a.force, .03 + .045 * weight), pt)
 	_punch(f, t, f.act.dir, weight * .7)
 	if b.shield or up or lost > .5: # otherwise it is knocked aside and the blow goes on
@@ -1313,10 +1314,10 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 	a.frz = .03 + .045 * weight
 	var by: Dictionary = f.arm_p if a.k != "fist" else {k = "fist", name = "fist"}
 	var W: Dictionary = a.W
-	var m: float = 4.0 if a.k == "fist" else minf(W.kg + .8, 14.0)
+	var m := Wi.weight(tl, pt, n)
 	var v := sqrt(2.0 * e / m)
 	var w: Dictionary = W.w.duplicate()
-	w.M = t.C.M
+	w.M = t.behind(p, n, m)
 	w.tough = t.tough
 	if w.has("edge") and t.kind == "man" and p.n in ["chest", "belly"]:
 		w.max = minf(w.max, .085 * minf(2.4, sqrt(f.str)))
@@ -1501,7 +1502,8 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 			if b.sub and M.Iron.is_(l.p):
 				M.Iron.shove(mach, l, b, pt, n, e)
 			else:
-				sim.vpush(b, pt - b.p, n * sqrt(2.0 * e * 5.0))
+				var kg := Wi.weight(tl, pt, n)
+				Heft.at(sim, b, pt, n, v.length()).knock(sim, b, pt, kg, sqrt(2.0 * e / kg))
 	if a.k == "torch" and f.arm_p.get("lit", false):
 		fire.warm(pt, 1.0, .5)
 		fire.look.burst(pt, 8)
@@ -1598,14 +1600,14 @@ func _plates(f: F) -> void:
 func _impacts() -> void:
 	var l := sim.hits
 	sim.hits = []
-	if l.any(func(h): return h.a.sub or h.b.sub):
-		l = _once(l)
+	if not l.is_empty():
+		l = _heavy(_once(l))
 	for h in l:
 		for k in 2:
 			var x: S.Body = h.b if k == 0 else h.a
 			var y: S.Body = h.a if k == 0 else h.b
 			if x.part and x.part.loose and not x.held and not y.part:
-				Scraps.knocked(x.part, y, h.pt, h.n * (1.0 if k == 0 else -1.0), h.v, h.e)
+				Scraps.knocked(x.part, y, h.pt, h.n * (1.0 if k == 0 else -1.0), h.v, h.e, h.kg[1 - k])
 				continue
 			if x.part or x.pt.is_empty() or x.gone or x.held or x.shy > sim.time or y.shy > sim.time or (x.grp >= 0 and x.grp == y.grp):
 				continue
@@ -1618,11 +1620,15 @@ func _impacts() -> void:
 			if by.has("blade"):
 				var edge := M.Blades.tool(y, h.pt, (h.va - h.vb) * (1.0 if k == 0 else -1.0))
 				by = edge if edge else by
-			var e: float = h.e * (_whole(x, y) if x.sub or y.sub else 1.0) # the whole beam takes the blow, not only the piece that was hit
+			var e: float = h.e
 			if li and _wooden(li):
 				_thump(li.p, .35 + sqrt(e) / 45.0, h.pt)
 			if li and _hurt_part(li, e, h.pt, h.n * (1.0 if k == 0 else -1.0), by) == "broke" and not y.part and y.im > 0.0 and not y.gone:
-				y.v = (h.va if k == 0 else h.vb) * sqrt(clampf(1.0 - mach.took / (e * 1.4), 0.0, 1.0)) * .8
+				# only what it took to break it is gone: the whole machine goes on with the rest
+				var d: Vector3 = h.n * (1.0 if k == 0 else -1.0)
+				var on: float = ((h.vb if k == 0 else h.va) as Vector3).dot(d) + h.v * sqrt(clampf(1.0 - mach.took / (e * 1.4), 0.0, 1.0)) * .8
+				var all := Heft.at(sim, y, h.pt, d, h.v)
+				all.push(maxf(0.0, on - y.vel_at(h.pt - y.p).dot(d)) * all.whole)
 
 
 var _met := {} ## two parts that just met: until when
@@ -1645,15 +1651,19 @@ func _once(l: Array[Dictionary]) -> Array[Dictionary]:
 	return out
 
 
-## how much harder two things meet when the rest of what bends stands behind the piece that was hit
-func _whole(x: S.Body, y: S.Body) -> float:
-	var a := 0.0
-	var b := 0.0
-	for o in [x, y]:
-		a += o.im
-		var l: M.Live = mach.live.get(int(o.pt.get("id", -1))) if o.sub else null
-		b += 1.0 / M.weight(l) if l else o.im
-	return clampf(a / maxf(1e-6, b), 1.0, 12.0)
+## The solver only knows the two pieces that met. Here all that is fastened behind them joins in, see heft.gd. What lands in several
+## places at once shares its blow among them
+func _heavy(l: Array[Dictionary]) -> Array[Dictionary]:
+	var sum := {}
+	for h in l:
+		h.kg = [Heft.at(sim, h.a, h.pt, h.n, h.v).kg, Heft.at(sim, h.b, h.pt, h.n, h.v).kg]
+		h.e = .5 * h.v * h.v * h.kg[0] * h.kg[1] / (h.kg[0] + h.kg[1])
+		h.who = [h.a, h.b].filter(func(b): return b.im > 0.0).map(func(b): return Heft.lump(sim, b))
+		for k in h.who:
+			sum[k] = sum.get(k, 0.0) + h.e
+	for h in l:
+		h.e *= h.e / maxf(h.e, h.who.reduce(func(x, k): return maxf(x, sum[k]), 0.0))
+	return l
 
 
 func _fast_things(_dt: float) -> void:
@@ -1680,7 +1690,7 @@ func _fast_things(_dt: float) -> void:
 					if fast < 4.5:
 						break
 					b.dam = sim.time + .2
-					if not cut_line(o, .5 * b.m * fast * fast, b.pt, x + (y - x) * st.y):
+					if not cut_line(o, .5 * Heft.at(sim, b, p + (q - p) * st.x, (b.v - with) / fast, fast).kg * fast * fast, b.pt, x + (y - x) * st.y):
 						b.v *= .8
 					break
 		for l in mach.live.values():
@@ -1967,18 +1977,18 @@ func _kick_lands() -> void:
 		return
 	var v: float = 5.0 * sqrt(me.str) * me.weak + maxf(0.0, me.root.v.dot(f))
 	var at: Vector3 = hip + Vector3(0, best.get("y", 0.0), 0) + (best.u as Vector3) * best.s
-	var other: float = best.o.C.M if best.has("o") else best.b.m if best.b.im > 0.0 else 1e6
+	var other: float = best.o.C.M if best.has("o") else Heft.at(sim, best.b, at, f, v).kg
 	var j := Wi.passes(LEG, other, v, 400.0 * me.str, .08)
 	# what does not give way throws you back yourself
 	me.root.v -= f * j / me.C.M * clampf((other - 84.0) / 1000.0, 0.0, .5)
 	if best.has("b"):
-		sim.vpush(best.b, at - best.b.p, f * j)
+		Heft.at(sim, best.b, at, f, v).knock(sim, best.b, at, LEG, v, 400.0 * me.str, .08)
 		sfx.play("thump", .6, at)
 		return
 	var o: F = best.o
 	var was := o.rag
 	sfx.play("smack", .9, at)
-	var h := o.strike_at(best.p, at, {R = .09, sharp = 0.0, hard = .35, blunt = 1.0, M = o.C.M, tough = o.tough}, FOOT, v, 0.0)
+	var h := o.strike_at(best.p, at, {R = .09, sharp = 0.0, hard = .35, blunt = 1.0, M = o.behind(best.p), tough = o.tough}, FOOT, v, 0.0)
 	h.edged = false
 	o.land(best.p, null, {k = "limb", name = "foot"}, at, best.u, FOOT, v, h, {by_hand = true, melee = true, j = (best.u as Vector3) * j})
 	Mind.struck(o, me, self)

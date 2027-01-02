@@ -10,6 +10,7 @@ const Mo := preload("res://scripts/models.gd")
 const Scraps := preload("res://scripts/scraps.gd")
 const Mind := preload("res://scripts/mind.gd")
 const Wi := preload("res://scripts/wield.gd")
+const Heft := preload("res://scripts/heft.gd")
 
 const RIM := 2.0 ## m/s: a saw slower than this does not cut
 const FEED := .016 ## so many m it gets into oak for every m its rim goes
@@ -54,47 +55,9 @@ static func tool(b: S.Body, pt: Vector3, v: Vector3) -> Dictionary:
 ## How a tool cuts flesh. deep: no deeper than this
 static func _edge(by: Dictionary, f, deep: float) -> Dictionary:
 	var w: Dictionary = (R.STAB if by.k == "spear" else R.WEAPONS[by.k]).w.duplicate()
-	w.M = f.C.M
 	w.tough = f.tough
 	w.max = deep
 	return w
-
-
-## everything that is nailed to this part and moves along with it: the log behind the blade, the axle, the other arms
-static func _ram(g, l: M.Live) -> Array:
-	var all: Array = M.solids(l).duplicate()
-	var i := 0
-	while i < all.size():
-		for j in g.sim.joints:
-			if j.kind == "nail" and not j.dead and (j.a == all[i] or j.b == all[i]):
-				var o: S.Body = j.b if j.a == all[i] else j.a
-				if o.im > 0.0 and not o.part and not all.has(o):
-					all.append(o)
-		i += 1
-	return all
-
-
-## twice the force that is in all this, J
-static func _swing(all: Array) -> float:
-	var e := 0.0
-	for b: S.Body in all:
-		if b.im > 0.0:
-			e += b.v.length_squared() / b.im
-			var w := b.q.inverse() * b.w
-			for i in 3:
-				if b.ii[i] > 0.0:
-					e += w[i] * w[i] / b.ii[i]
-	return e
-
-
-## what went into him is gone from everything that hangs on the blade. In the middle of a step the solver would not listen
-static func _brake(f, all: Array, e: float) -> void:
-	var k := sqrt(maxf(0.0, 1.0 - 2.0 * e / maxf(1.0, _swing(all))))
-	f.soon.append({t = 0.0, f = func():
-		for b in all:
-			if not b.gone:
-				b.v *= k
-				b.w *= k})
 
 
 ## Looks one step ahead where an edge or a point will be. Once a thin blade touches somebody it is too late: the solver pushes
@@ -149,12 +112,12 @@ static func _point(g, f, l: M.Live, half: float, dt: float) -> bool:
 static func stab(g, f, l: M.Live, s: S.Body, p, pt: Vector3, rel: Vector3) -> bool:
 	var v := rel.length()
 	var way := rel / v
-	var ram := _ram(g, l)
-	var m := maxf(minf(M.weight(l), 25.0), _swing(ram) / (v * v))
+	var all := Heft.at(g.sim, s, pt, way, v)
+	var m := all.kg
 	if .5 * m * v * v < f.C.min * .4:
 		return false
 	var w: Dictionary = R.STAB.w.duplicate()
-	w.M = f.C.M
+	w.M = f.behind(p, way, m)
 	w.tough = f.tough
 	w.max = M.Flex.length_of(l.p) * .9
 	w.R = sqrt(l.p.t * l.p.t2 * .55 / PI) / 100.0
@@ -168,7 +131,7 @@ static func stab(g, f, l: M.Live, s: S.Body, p, pt: Vector3, rel: Vector3) -> bo
 		f._ignore_all(b)
 	f.soon.append({t = g.sim.time + .5, f = func(): M.Blades.part_ways(g, f, l)})
 	if not h.stuck:
-		_brake(f, ram, h.E0 - h.left)
+		f.soon.append({t = 0.0, f = func(): all.spend(h.E0 - h.left, v)})
 	return true
 
 
@@ -217,10 +180,9 @@ static func cut(f, a: S.Body, p, pt: Vector3, by: Dictionary, rel: Vector3) -> b
 	var l: M.Live = f.g.mach.live.get(int(a.pt.get("id", -1)))
 	if by.k == "spear" and l and l.p.blade == "long":
 		return stab(f.g, f, l, M.solids(l)[-1], p, pt, rel)
-	var m := minf(M.weight(l) * .8 if l and a.sub else 1.0 / S.w_at(a, pt - a.p, d), 25.0) if a.im > 0.0 else 25.0
 	var v := rel.length()
-	var ram := _ram(f.g, l) if l and a.im > 0.0 else []
-	m = maxf(m, _swing(ram) / (v * v))
+	var ram := Heft.at(f.g.sim, a, pt, d, v)
+	var m := ram.kg
 	var e := .5 * m * v * v
 	if e < 14.0:
 		return false
@@ -238,7 +200,7 @@ static func cut(f, a: S.Body, p, pt: Vector3, by: Dictionary, rel: Vector3) -> b
 						how.call(s, q.b)
 		f.soon.append({t = 0.0, f = func(): each.call(f.sim.pass_through)})
 		f.soon.append({t = f.sim.time + .35, f = func(): each.call(f.sim.meet_again)})
-	_brake(f, ram, h.E0 - h.left)
+	f.soon.append({t = 0.0, f = func(): ram.spend(h.E0 - h.left, v)})
 	return true
 
 
@@ -248,6 +210,7 @@ static func strike(f, p, pt: Vector3, by: Dictionary, d: Vector3, m: float, v: f
 	if p.loose:
 		w.M = 1e7
 		return Scraps.hit(p, by, pt, d, m, v, w, edged, by.axis)
+	w.M = f.behind(p, d, m)
 	var h: Dictionary = f.strike_at(p, pt, w, m, v, p.b.to_l(pt).z, (p.b.q * Vector3.RIGHT).dot(d) > .2)
 	h.edged = edged
 	var was: bool = f.rag
@@ -301,7 +264,7 @@ static func _ropes(g, l: M.Live, b: S.Body) -> void:
 			var v := b.vel_at(at - b.p) - with
 			var by := tool(b, at, v)
 			if by and v.length() > 1.5 and _ready(l, r, g.sim.time, .2):
-				g.cut_line(r, .5 * minf(M.weight(l), 12.0) * v.length_squared(), by, at)
+				g.cut_line(r, .5 * Heft.at(g.sim, b, at, v.normalized(), v.length()).kg * v.length_squared(), by, at)
 			break
 
 

@@ -8,6 +8,7 @@ const S := preload("res://scripts/solver.gd")
 const Mo := preload("res://scripts/models.gd")
 const R := preload("res://scripts/rules.gd")
 const Wi := preload("res://scripts/wield.gd")
+const Heft := preload("res://scripts/heft.gd")
 const MOVES := {
 	slam = {wind = .85, hit = 1.3, dur = 2.3},
 	sweep = {wind = .85, hit = 1.45, dur = 2.4},
@@ -448,13 +449,14 @@ static func touch(g, a: Wi.Tool, near: Array) -> void:
 			a.rang[m] = g.sim.time
 			var d := v.normalized()
 			var mm: float = 1.0 / a.give(at, d) if q[4] == "club" else PAW_KG
-			var big: float = 1e6 if Ma.solids(m).any(func(x): return x.im == 0.0) else Ma.weight(m)
+			var behind: Heft.Behind = Heft.at(g.sim, b, at, d, vn)
+			var big := behind.kg
 			var e := .5 * mm * big / (mm + big) * vn * vn
 			var j := Wi.passes(mm, big, vn)
 			if b.im > 0.0 and b.sub and Ma.Iron.is_(m.p):
 				Ma.Iron.shove(g.mach, m, b, at, d, e)
 			elif b.im > 0.0:
-				g.sim.vpush(b, at - b.p, d * (Wi.passes(mm, b.m, vn) if b.sub else j))
+				behind.knock(g.sim, b, at, mm, vn)
 			g.noise(f, 30.0, .4)
 			if g._hurt_part(m, e, at, d, {k = "log", mat = "Oak"}) == "broke": # only what it took to break it is gone
 				j *= clampf(g.mach.took / maxf(1.0, e), .1, 1.0)
@@ -512,7 +514,7 @@ static func strike(g, f, t, p, pt: Vector3, d: Vector3, v: float, m: float, what
 	var was: bool = t.rag
 	var low: bool = was or t.crawl
 	# what comes down from above presses him against the ground, and that does not give way
-	var M: float = t.C.M * (1.0 + 6.0 * smoothstep(.45, .95, -d.y) * (1.0 if low else .35))
+	var M: float = 1.0 / lerpf(1.0 / t.behind(p), 1.0 / t.behind(p, Vector3.DOWN, m), smoothstep(.45, .95, -d.y))
 	var j := Wi.passes(m, t.C.M, v, MIGHT * f.weak, .03)
 	var by := {k = "limb", name = "troll's " + what}
 	var hit := func(q, part_of: float, push: Vector3) -> void:
@@ -552,7 +554,7 @@ static func strike(g, f, t, p, pt: Vector3, d: Vector3, v: float, m: float, what
 			left = .55
 			t.st = maxf(0.0, t.st - 40.0)
 			for s in [main, other]:
-				hit.call(t.P["forearm_" + s], .25, d * j)
+				hit.call(t.P["forearm_" + s], .37, d * j)
 	if not t.dead or was:
 		hit.call(p, left, d * j)
 	g.sfx.play("thump", minf(1.3, .3 + v * .08), pt, .7)

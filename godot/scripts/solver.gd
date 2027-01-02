@@ -383,6 +383,7 @@ var _ct: Array[Contact] = []
 var _cn := 0
 var _norec := false
 var _hot := {}
+var heft := {} ## what hangs together in this moment, see heft.gd
 var stir := true ## something woke up or went limp: look again who can move
 var _act: Array[Body] = [] ## bodies that can move by themselves
 var _jl: Array[Joint] = [] ## joints with at least one end that can move

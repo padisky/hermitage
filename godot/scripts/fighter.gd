@@ -8,6 +8,7 @@ const R := preload("res://scripts/rules.gd")
 const Mo := preload("res://scripts/models.gd")
 const Ma := preload("res://scripts/machine.gd")
 const Wi := preload("res://scripts/wield.gd")
+const Heft := preload("res://scripts/heft.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Bones := preload("res://scripts/bones.gd")
 const Goblin := preload("res://scripts/goblin.gd")
@@ -476,6 +477,25 @@ func push(p: Part, j: Vector3) -> void:
 	var t: Part = P.belly if p.leg else P.chest
 	if t != p and not p.loose and t.b and t.b.im > 0.0 and not t.loose:
 		sim.vpush(t.b, Vector3.ZERO, j - own_)
+
+
+## How much weight is behind this part of him when it is struck, kg. A body is not stiff: half of what hangs on it goes along at
+## once, a quarter of what comes after that, and so on. n: which way the blow goes, kg: what comes at him
+func behind(p: Part, n := Vector3.ZERO, kg := 0.0) -> float:
+	if n.y < -.45 and kind != "troll": # from above it presses him against the ground
+		if rag or crawl or kg > C.M * .5:
+			return Heft.STILL
+		return C.M
+	var m := 0.0
+	var todo := [[p, "", 1.0]]
+	while not todo.is_empty():
+		var x: Array = todo.pop_back()
+		var q: Part = x[0]
+		m += q.m * x[2]
+		for k in q.kids + ([q.par] if q.par != "" else []):
+			if k != x[1] and not P[k].loose and not P[k].gone:
+				todo.append([P[k], q.n, x[2] * .5])
+	return m
 
 
 ## does he keep his feet when he is pushed like this? High up it topples him sooner
@@ -1301,7 +1321,7 @@ func strike_at(p: Part, pt: Vector3, w0: Dictionary, m: float, v: float, z: floa
 		if not old.is_empty():
 			w.pre = old.d * .85
 	var h := Bones.strike(self, p, w, m, v) if bony else R.strike(p.n, w, m / (C.size * C.size) if gob else m, v, z, behind)
-	h.raw = .5 * m * v * v * C.M / (m + C.M)
+	h.raw = .5 * m * v * v * w.M / (m + w.M)
 	h.gap = a.gap
 	h.old = not old.is_empty()
 	if a.has("q"):
@@ -1822,7 +1842,7 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 		if edge and Ma.Blades.cut(self, a, p, pt, edge, rel):
 			return true
 	var ra := pt - a.p
-	var m := 1.0 / S.w_at(a, ra, n) if a.im > 0.0 else 450.0
+	var m := 0.0
 	var by_hand := a.thrown > t
 	if by_hand:
 		g.Mind.hit_by(self, a, g) # even a handle in the back is felt
@@ -1840,8 +1860,13 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 				return true
 		return false
 	# something heavy coming down crushes you against the ground: you cannot be pushed out of its way
-	var bm: float = p.m * 1.6 if mine and rag and not pointed else 1e7 if man and not mine and n.y < -.45 and m > 40.0 else C.M
+	var bm: float = p.m * 1.6 if mine and rag and not pointed else 0.0
 	var full: bool = by_hand and a.fly and (by.k == "axe" or (pointed and po.sharp > 50))
+	if not full and .5 * v * v * (bm if bm > 0.0 else behind(p, n, 1e7)) < C.min * .9:
+		return false # not even if it weighed tons
+	m = Heft.at(sim, a, pt, n, v).kg
+	if bm == 0.0:
+		bm = behind(p, n, m)
 	if not full and .5 * m * v * v * bm / (m + bm) < (minf(25.0, C.min) if by_hand else C.min):
 		return false
 	var edge: bool = by.k == "axe" and full
@@ -1854,7 +1879,7 @@ func contact(a: S.Body, p: Part, pt: Vector3, n: Vector3, v: float) -> bool:
 		var along := (a.vel_at(ra) - p.b.vel_at(pt - p.b.p)).dot(way)
 		if not mine and a.im > 0.0 and along > v:
 			v = along
-			m = 1.0 / S.w_at(a, ra, way)
+			m = Heft.at(sim, a, pt, way, v).kg
 	if full:
 		m = a.m
 		v = a.v.length()
@@ -1899,13 +1924,17 @@ func _shield_stops(a: S.Body, pt: Vector3) -> bool:
 	var q := pt - a.v / v * k
 	if k < -.1 or k > 1.2 or q.distance_to(c) > R.SHIELD[shd.kind].R + .06:
 		return false
-	var e := .5 * a.m * v * v
+	var all := Heft.at(sim, a, q, a.v / v, v)
+	var e := .5 * all.kg * v * v
 	soak(e, a.pt, {parry = false, shield = true, up = not guard.is_empty()}, q)
 	if off_t:
-		off_t.push(q, a.v.limit_length(20.0) * minf(a.m, 6.0))
-	if e > 700.0 * pow(str, .8) and a.m > 6.0:
+		off_t.push(q, a.v.limit_length(20.0) * minf(all.kg, 6.0))
+	if e > 700.0 * pow(str, .8) and all.kg > 6.0:
 		return false
-	a.v = Vector3(a.v.x * -.18, .6, a.v.z * -.18)
+	if all.who.size() > 1 or all.who[0].all.size() > 1: # it is part of a machine
+		soon.append({t = 0.0, f = func(): all.push(-all.kg * v * 1.18)})
+	else:
+		a.v = Vector3(a.v.x * -.18, .6, a.v.z * -.18)
 	a.fly = false
 	a.damp = 1.6
 	a.thrown = 0.0
@@ -2530,7 +2559,7 @@ func _crash(_dt: float) -> void:
 
 ## he runs into something hard with part of his weight behind it. n: which way the blow goes into him
 func _slams(p: Part, n: Vector3, v: float, what: String) -> void:
-	var m: float = (8.0 if p.n == "head" else 14.0 if p.limb else 24.0) * C.M / 84.0
+	var m := behind(p) * .55 # he folds up, not all of it arrives at once
 	var pt: Vector3 = p.b.p - n * .08
 	g.sfx.play("thump", minf(1.2, .2 + v * .1), pt, .8)
 	if v < 3.5:

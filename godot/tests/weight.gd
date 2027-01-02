@@ -19,6 +19,7 @@ func _initialize() -> void:
 	create_timer(55.0).timeout.connect(func(): quit(3))
 	seed(4)
 	g = load("res://main.tscn").instantiate()
+	load("res://scripts/builds.gd").only = "" # everybody gets the ordinary body, or the numbers are not comparable
 	g.keys_on = false
 	root.add_child(g)
 	await process_frame

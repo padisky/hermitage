@@ -368,10 +368,15 @@ static func joules(a: Tool, pt: Vector3, v: Vector3) -> float:
 	return e * (f.act.left if f.act.has("left") else 1.0)
 
 
+## how many kg of it arrive at this spot
+static func weight(a: Tool, pt: Vector3, n: Vector3) -> float:
+	return 1.0 / (a.give(pt, n) * a.brace)
+
+
 ## two weights meet at this speed. What the struck one carries away, in kg m/s: nothing of it is lost.
-## push: how hard the arm goes on pushing, for so long
+## push: how hard the arm goes on pushing, for so long. A light thing is gone before that
 static func passes(m: float, other: float, v: float, push := 0.0, sec := 0.0) -> float:
-	return m * other / (m + other) * v * 1.15 + push * sec
+	return minf(m * other / (m + other) * v * 1.15 + push * sec, other * v * 1.3)
 
 
 # ---------------------------------------------------------------- blade on shield, blade on blade
