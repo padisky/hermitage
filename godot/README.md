@@ -14,6 +14,7 @@ Open `project.godot` and press F5. It starts in building. "Enter the valley" sta
 | scripts/troll.gd | what the troll does: slam, sweep, grab and throw, boulders |
 | scripts/bones.gd | the skeleton: what blows do to bare bone, falling apart, crawling, biting, its jaw |
 | scripts/goblin.gd | goblins: their body, the gang, sneaking, stabbing and running, sawing ropes and pulling off gears |
+| scripts/scraps.gd | blows on the dead and on torn off parts: cut off, chopped in two, burst, crushed by stones. The living are not touched by it |
 | scripts/timber.gd | hurt wood, only drawn: torn ends, notches, dents, cracks, walls and platforms with holes |
 | scripts/vale.gd | the valley: hills, stream, path, trees, all from one number (`sd`) |
 | scripts/camp.gd | the king's camp as building parts, who lives in the valley and where, the chests |
@@ -51,6 +52,7 @@ Tests (use the `_console` program):
 - `--headless --path godot --script res://tests/weight.gd`: blows by weight. Names: guard miss fly kick arm down
 - `--headless --path godot --script res://tests/bones.gd`: the skeleton. Names: wounds crawl bite fight
 - `--headless --path godot --script res://tests/goblin.gd`: goblins. Names: sneak body rope spring chain high gear axle wagon fall caught
+- `--headless --path godot --script res://tests/scraps.gd`: corpses and loose parts that get cut, crushed and chopped in two. Names: limbs skull loose kinds stone living. Pictures, with a window: `-- pics <folder> man goblin troll half`, add `grimy` for the grimy look
 - `--headless --path godot --script res://tests/wood.gd`: walls and platforms that break plank by plank. Names: axe (or only Pine, Oak) club foot deck rope fire fly speed
 - `--headless --path godot --script res://tests/climb.gd`: jumping onto beams, and that both solvers see the same floor
 - `--headless --path godot --script res://tests/wheels.gd`: carts, crank, axles, ram, hills. Names run only those parts, also side by side: flat push ride ram_ lose place axle spin draw hill tree. `-- make` writes the ready-made carts again

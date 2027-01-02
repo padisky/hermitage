@@ -99,6 +99,8 @@ static func land(f: F, p, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m:
 
 ## a bone gives way
 static func give(f: F, p, n: Vector3, h: Dictionary, what: String) -> void:
+	if f.dead:
+		return crumble(f, p, n)
 	var out := n * randf_range(1.5, 3.5) + Vector3(0, 1.2, 0)
 	var far: bool = h.E0 > SHATTER * h.out[0].q.brk
 	match R.base(p.n):
@@ -135,6 +137,31 @@ static func give(f: F, p, n: Vector3, h: Dictionary, what: String) -> void:
 			if far:
 				shatter(f, p, n)
 			f.say("The %s %s." % [R.label(p.n), "flies to pieces" if far else "comes off"])
+
+
+## a blow on a bone that lies about
+static func scrap(f: F, p, pt: Vector3, n: Vector3, h: Dictionary) -> void:
+	var g = f.g
+	var broken: bool = h.out[0].state == "broken"
+	g.sfx.play("boneclack", clampf(.45 + h.E0 / 260.0, .45, 1.3), pt, randf_range(.88, 1.12))
+	g.fx.chips(pt, int(3 + minf(22.0, h.share * 14.0)), COLOR, 2.4)
+	if broken:
+		g.sfx.play("bonebig" if h.E0 > 200.0 else "bone", 1.0, pt, 1.1)
+		crumble(f, p, n)
+
+
+## nothing lives in it any more: the ribs go piece by piece, every other bone flies to splinters
+static func crumble(f: F, p, n: Vector3) -> void:
+	p.crk = 0.0
+	var up := Vector3(n.x, maxf(.5, n.y), n.z).normalized()
+	if p.n == "chest" and p.smashed < 3:
+		p.smashed += 1
+		hole(f, p, n)
+		for i in 2:
+			f._gib("rib", p.tf.origin + Vector3(0, .06, 0), up, .3, randf_range(.8, 1.0))
+		return
+	f.say("The %s flies to pieces." % R.label(p.n))
+	shatter(f, p, up)
 
 
 ## a limb comes off at its joint, with all that hangs on it

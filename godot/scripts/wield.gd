@@ -178,7 +178,7 @@ static func step(g, dt: float) -> void:
 		var l := []
 		var o := []
 		if a.heavy:
-			near.append([a, g.Troll.reach_of(g, a), o])
+			near.append([a, g.Troll.reach_of(g, a), o, []])
 			continue
 		for f in all:
 			if f != a.who and f.root.p.distance_to(a.who.root.p) < a.length + 1.9 * f.C.size + .6:
@@ -186,7 +186,8 @@ static func step(g, dt: float) -> void:
 				for b in tools:
 					if b.who == f and b.k != "fist" and not b.heavy:
 						o.append(b)
-		near.append([a, l, o])
+		# only you chop at what lies about, the others are busy with the living
+		near.append([a, l, o, g.Scraps.near(g, a.who.root.p, a.length + 2.0) if a.who == g.me and a.who.striking() else []])
 	var n := clampi(ceili(most * dt / .045), 2, 14)
 	var h := dt / n
 	for s in n:
@@ -196,7 +197,7 @@ static func step(g, dt: float) -> void:
 			if x[0].heavy:
 				g.Troll.touch(g, x[0], x[1])
 			else:
-				_touch(g, x[0], x[1], x[2])
+				_touch(g, x[0], x[1], x[2], x[3])
 	for t in tools:
 		t.from_p = t.to_p
 		t.from_q = t.to_q
@@ -258,7 +259,7 @@ static func _drive(t: Tool, u: float, h: float) -> void:
 		t.v -= n * minf(0.0, (t.v - t.who.root.v).dot(n))
 
 
-static func _touch(g, a: Tool, people: Array, others: Array) -> void:
+static func _touch(g, a: Tool, people: Array, others: Array, scraps: Array) -> void:
 	if not a.pin.is_empty() or a.who.rag:
 		return
 	for b: Tool in others:
@@ -280,22 +281,40 @@ static func _touch(g, a: Tool, people: Array, others: Array) -> void:
 	if blow or a.fast > 3.0:
 		var pad := .05 if fist else .01
 		var best := {}
+		# a corpse has no height to speak of: on its way down the blade would always catch on what lies behind the spot
+		# you aim at. So of the dead you hit the part you look at, as long as it is within reach
+		var mark = null
+		if blow and f == g.me:
+			if not f.act.has("mark"):
+				var p = g.aimed
+				f.act.mark = p if p and p.b and (p.loose or p.who.dead) and p.b.p.distance_to(f.P.chest.tf.origin) < a.length + 1.0 else null
+			mark = f.act.mark
+			if mark and (not mark.b or f.act.done.has(mark.who) or f.act.done.has(mark)):
+				mark = null
 		for t in people:
 			if blow and f.act.done.has(t) or not blow and a.rang.get(t, -9.0) > g.sim.time - .6:
 				continue
+			if mark and t.dead and mark.who != t:
+				continue
 			for n in t.P:
 				var p = t.P[n]
-				if not p.b or p.loose:
+				if not p.b or p.loose or mark and t.dead and p != mark:
 					continue
-				var s := S.ray(p.b, o, u, l, pad)
+				var s := S.ray(p.b, o, u, l, pad + (.03 if t.dead and blow else 0.0))
 				if s >= 0.0 and (best.is_empty() or s < best.s):
 					best = {s = s, t = t, p = p}
+		for p in scraps:
+			if not blow or not p.b or f.act.done.has(p) or mark and p != mark:
+				continue
+			var s := S.ray(p.b, o, u, l, pad + .04)
+			if s >= 0.0 and (best.is_empty() or s < best.s):
+				best = {s = s, t = p.who, p = p}
 		if blow:
 			if f == g.me and g._hit_lines(f, a, o, o + u * l):
 				return
 			for m in g.mach.live.values():
 				var b: S.Body = m.body
-				if not b or b.held or f.act.done.has(m) or not b.stick.is_empty() or (b.im > 0.0 and b.m < 2.5):
+				if not b or b.held or f.act.done.has(m) or not b.stick.is_empty() or (b.im > 0.0 and b.m < 2.5 and m.p.get("what", "") != "half"):
 					continue
 				var s := S.ray(m.frame if m.frame else b, o, u, l, pad)
 				if s >= 0.0 and (best.is_empty() or s < best.s):

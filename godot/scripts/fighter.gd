@@ -11,6 +11,7 @@ const Wi := preload("res://scripts/wield.gd")
 const Troll := preload("res://scripts/troll.gd")
 const Bones := preload("res://scripts/bones.gd")
 const Goblin := preload("res://scripts/goblin.gd")
+const Scraps := preload("res://scripts/scraps.gd")
 
 
 class Part:
@@ -42,6 +43,7 @@ class Part:
 	var dyn := false
 	var broke := false
 	var smashed := 0
+	var pulp := 0.0 ## dead or torn off: how much of what it takes to burst it has had already
 	var splint: Node3D = null ## sticks bound round a broken limb: it holds again, but not like before
 	var mend := 0 ## how many nights the bone has had to grow together
 	var crk := 0.0 ## how far its bone is cut or cracked through. At 1 it breaks
@@ -770,6 +772,47 @@ func _rip(p: Part, n: Vector3) -> void:
 		_skin_layer(Mo.add(p.node, Mo.rock(i), Mo.flesh(i), at * .72 + o, Vector3(randf(), randf(), randf()) * 3.0, Vector3(.35, .18, .28) * r * randf_range(.5, .9)))
 
 
+## what is left of a head that burst, and what lies in it: a broken edge of bone and the rest of the brain.
+## onto: what it hangs on from now on, tf: where the head is on that
+func _skull(p: Part, onto: Node3D, tf: Transform3D) -> void:
+	# the whole crown is gone, down to about the eyes. The edge is jagged, but it goes round in one piece
+	const RAG := .26
+	var at := Vector3(-.1, 1.14, 0) * p.h
+	var r: float = 1.12 * p.h.y
+	var sd := randf() * 9.0
+	var main := false
+	for q in _hides(p):
+		var m: MeshInstance3D = q[0]
+		if not m.has_meta("shape"):
+			continue
+		var hair: bool = m.material_override is StandardMaterial3D and not m.has_meta("skin")
+		var cut := Mo.bite(m.mesh, q[1], at, r * (1.06 if hair else 1.0), sd, RAG)
+		if cut:
+			var i := Mo.add(onto, cut, Mo.both(m.material_override) if hair else m.material_override)
+			i.transform = tf * q[1]
+			_skin_layer(i)
+		if main or not m.has_meta("skin"):
+			continue
+		main = true
+		var raw := Mo.bowl(m.mesh, q[1], at, r, sd, RAG)
+		if raw:
+			var i := Mo.add(onto, raw, Mo.raw_meat())
+			i.transform = tf
+			_skin_layer(i)
+		var edge := Mo.bite(m.mesh, q[1], at, r * .97, sd, RAG)
+		if edge:
+			var i := Mo.add(onto, edge, Mo.both(Mo.mat(0xb9a380, "bone")))
+			i.transform = tf * Transform3D(Basis.from_scale(Vector3.ONE * .95), at * .05) * q[1]
+			_skin_layer(i)
+	# lumps of brain, some of them over the edge
+	for k in 6:
+		var a := k * 2.4 + sd
+		var u := Vector3(cos(a) * (.1 + .05 * k), -1, sin(a) * (.1 + .04 * k)).normalized()
+		var i := Mo.add(onto, Mo.rock(k), Mo.mat([0x8f544e, 0x7c403b, 0x9c5f58, 0x5e0b10][k % 4], "flesh"))
+		i.transform = tf * Transform3D(Basis.from_euler(Vector3(a, k, a * 2.0)) * Basis.from_scale(Vector3(.11, .07, .09) * r * randf_range(.7, 1.25)), at + u * r * .93)
+		_skin_layer(i)
+
+
 func _gib(what: String, at: Vector3, n: Vector3, kg: float, size := 1.0) -> void:
 	size = snappedf(size * (1.0 if kind == "man" else 2.6), .1)
 	var t: float = {brain = 7.0, heart = 7.0, jaw = 5.0, skull = 12.0, guts = 10.0, ribs = 14.0}.get(what, 8.0) * size
@@ -1383,27 +1426,31 @@ func land(p: Part, a: S.Body, by: Dictionary, pt: Vector3, n: Vector3, m: float,
 	var melee: bool = o.get("melee", false)
 	var man := kind == "man"
 	var burst_at: float = R.BURST[kind].get(p.n, R.BURST[kind].limb) * (C.size * C.size if gob else 1.0)
-	var bursts: bool = not sharp and h.E0 > burst_at and p.smashed < 8
+	var bursts: bool = not sharp and (Scraps.gives(p, h, burst_at) if dead else h.E0 > burst_at and p.smashed < 8)
 	_hit_sound(p, pt, h, bursts)
 	if h.has("fell"):
 		strip(h.fell.slot)
 	if bursts:
 		p.cool = sim.time + .7
-		burst(p, n, Ma.name_of(by))
+		if p.smashed >= 8:
+			Scraps.apart(p, n)
+		else:
+			burst(p, n, Ma.name_of(by))
 		return true
 	if melee:
 		h.stuck = false
 	var broken := false
+	var chopped: bool = dead and h.get("edged", false)
 	for q in h.out:
-		if q.q.bone and q.q.brk < 1e6 and q.state == "cracked":
-			p.crk += clampf(q.f, .2, .8) if h.get("edged", false) or q.f > 0.0 else .5
+		if q.q.bone and q.q.brk < 1e6 and (q.state == "cracked" or chopped and q.state == "broken"):
+			p.crk += Scraps.chops(q) if chopped else clampf(q.f, .2, .8) if h.get("edged", false) or q.f > 0.0 else .5
 			if p.crk >= 1.0:
 				q.state = "broken"
 				q.f = 1.0
 				if q.n == "Neck bone" and h.get("edged", false): # the second cut finishes what the first began
 					p.crk = 2.0
 		broken = broken or (q.q.bone and q.state == "broken")
-	if p.crk >= 1.7 and h.get("edged", false) and p.limb and man and not h.severed:
+	if p.crk >= 1.7 and h.get("edged", false) and p.limb and (man or dead) and not h.severed:
 		h.severed = true
 		for q in h.out:
 			q.f = 1.0
@@ -1633,15 +1680,7 @@ func burst(p: Part, n: Vector3, what: String) -> void:
 		_torn(p, false)
 		# the lower jaw and a rag of cheek stay on the neck, the rest is all over the place
 		var u: Part = P[p.par]
-		var on_ := u.tf.affine_inverse() * p.tf
-		for m in p.node.get_children():
-			if m is MeshInstance3D and m.has_meta("shape"):
-				var cut := Mo.bite(m.mesh, m.transform, Vector3(-.1, .42, 0) * p.h, .98 * p.h.y, randf() * 9.0)
-				if cut:
-					for k in 2:
-						var i := Mo.add(u.node, cut, m.material_override if k == 0 else Mo.both(Mo.flesh(1)))
-						i.transform = on_ * m.transform * Transform3D(Basis.from_scale(Vector3.ONE * (1.0 if k == 0 else .95)), Vector3.ZERO)
-						_skin_layer(i)
+		_skull(p, u.node, u.tf.affine_inverse() * p.tf)
 		var at: Vector3 = p.b.p
 		for w in ["skull", "skull", "jaw", "brain", "brain", "meat", "meat"]:
 			_gib(w, at, n, .35, randf_range(.75, 1.05))
@@ -2947,7 +2986,13 @@ func _pose_arms(dt: float, sb: Basis, spn: Vector3, sw: Dictionary, slam: float,
 				var ahead := sl.x + sqrt(maxf(.04, full * full - (hl.y - sl.y) ** 2 - (hl.z - sl.z) ** 2))
 				# somebody close by gets it from a bent arm, or the blade would land with its hilt
 				var room: float = (aim_is - F.origin).dot(F.basis.x) - gun().len * (.35 if act.dir.z > 0.0 else .45) + (.2 if act.dir.z > 0.0 else 0.0)
+				# a cut lands a little beside where you look, and the blade reaches past it. What lies on the ground is too thin for
+				# the one, and behind it lies the next thing: there the end of the weapon comes down right on the spot
+				var down: float = smoothstep(.4, .2, aim_is.y - y) if act.dir.z == 0.0 and arm != "" else 0.0
+				room -= (gun().len * .55 - .18) * down
 				hl.x = lerpf(hl.x, minf(ahead, maxf(.34 * ms, room)), sw.far * (1.0 - sw.out))
+				hl.y -= LANDS.y * ms * down * sw.far * (1.0 - sw.out)
+				hl.z -= LANDS.z * ms * main * down * sw.far * (1.0 - sw.out)
 				h = F * hl
 			h = _room(main, sh + (h - sh).limit_length(reach), sb, mid)
 			h = sh + (h - sh).limit_length(reach)

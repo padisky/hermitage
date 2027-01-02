@@ -46,6 +46,7 @@ Works:
 - Goblins (key 5 or "Call goblins"): the owner's own model (GoblinTexture.fbx), cut by `tools/cut_goblin.py`. 1.3 m, 34 kg, flesh and blood like men, limbs come off at half the force. Three or four share a gang (`_plan()` in goblin.gd): they creep round to where you do not look, freeze when you look at them, dart in, stab, and are off again. They run when hurt or when one dies, and from trolls. Mostly knives, else hammer, crowbar, axe. One or two of them saw through ropes (3 s) and springs (4.5 s) or pull gears and wheels off (3 to 5 s); up to 3 m high they jump up and hang there. Chains are too hard for them. Look at them from 3 m and they drop it and run. Placeholder voices by `tools/make_goblin_sounds.py`. `tests/goblin.gd` checks it
 - Hammer and crowbar are weapons for everyone (`IRONS` in rules.gd)
 - Breaking wood: `timber.gd` draws it, torn along the grain, with notches from blades, dents and cracks. Walls and platforms break plank by plank where they are hit (`grid()`, `_harm_cells()`, `_hole()` in machine.gd; `CELL` says how tough one plank is). What is left weighs less, lets go of ropes and nails that sat on the broken planks, burns on, and falls when it is cut off below. Stone walls lose stones the same way. Splinters fly and lie about for 80 s (`slivers()` in fx.gd). `tests/wood.gd` checks it
+- Corpses and torn off parts take blows like the living (`scraps.gd`): cut off at the next joint, then chopped in two (`halve()`), the halves into lumps. Blunt blows add up on the dead only (`pulp`), stones, kicks and the troll's club count too. You hit the part under the crosshair (`mark` in wield.gd). Burst heads have a bone edge and a brain: `_skull()` in fighter.gd, `bowl()` and `slab()` in models.gd. `tests/scraps.gd` checks it
 - Fire: spreads through wood, buildings collapse, people burn, torches, earth, rain and water put it out
 
 - Look: F1 switches between the grimy look (new, the normal one: 14 colour steps, dark edges and corners, flat grey light, haze, olive trees, crooked and dead trees) and the clean look (the old one). Each remembers its own settings. The world is the same in both: gaps in the forest, tent and stakes included
@@ -54,6 +55,7 @@ Known problems:
 - A thin beam (14 cm) can snap when you run into it
 - In the grimy look close branches are big flat triangles, and under dense trees it is darker than the 35% the owner asked for
 - Trees, grass and wooden weapons do not burn
+- The trunk of a corpse gets torn up but cannot be cut in two or destroyed. A part that lies under the body cannot be hit. Only you and the troll hit the dead, men and goblins do not
 - Axles do not bend or snap under a load, they only break from blows, fire or torn joints. A rope does not wind onto a bare axle
 - The troll's skirt is stiff: its thighs can poke through on big steps. Its right shoulder shows a seam up close
 - All men have the same height and build, the fat head too. Hair and beards are simple shells made by code
@@ -72,6 +74,7 @@ Known problems:
 Next:
 - Nothing is half done. Ask the owner what comes next, or take up one of these when they bring it up
 - Wood breaking is finished and the owner loves it (2 January 2027): do not change how it looks or feels unasked. Offered as known limits, not asked for yet: stairs, gears and wheels that break the same way, guards who use your holes
+- The owner hacks at corpses and loose parts and says what feels wrong (how many blows, how burst heads look)
 - The owner fights the skeleton and says what feels wrong (how tough, how fast it crawls, the bite). Real sounds for it. Where it lives in the valley
 - The owner plays against goblins and says what feels wrong (too shy or too bold, how fast they wreck a machine). Real voices for them. Where they live, and the goblin king
 - The owner compares the two looks with F1 and says what is still off. Then maybe remove the clean one

@@ -20,6 +20,7 @@ const Ui := preload("res://scripts/ui.gd")
 const Editor := preload("res://scripts/editor.gd")
 const Fire := preload("res://scripts/fire.gd")
 const Burns := preload("res://scripts/burns.gd")
+const Scraps := preload("res://scripts/scraps.gd")
 
 var sim := S.new()
 var mach := M.new()
@@ -1234,7 +1235,8 @@ func _blocked(a: Wi.Tool, b: Wi.Tool, pt: Vector3, n: Vector3, e: float, e2: flo
 func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: float) -> void:
 	var blow := f.striking()
 	var a := f.act if blow else {k = tl.k, W = f.gun(), dir = Vector3.ZERO, done = [], frz = 0.0, left = 1.0}
-	var v0 := tl.at(pt) - t.root.v
+	var scrap: bool = p.loose # it was torn off somebody and lies about
+	var v0: Vector3 = tl.at(pt) - (p.b.v if scrap else t.root.v)
 	var ahead := v0.dot(axis)
 	if a.dir.z > 0.0:
 		v0 = axis * ahead # a point only hurts forwards
@@ -1247,7 +1249,7 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 		if e < 12.0 or not f.act.is_empty() or t.brain.get("dummy", false) and f != me:
 			return
 		tl.rang[t] = sim.time
-	a.done.append(t)
+	a.done.append(p if scrap else t)
 	var n := v0.normalized()
 	felt = {e = e, v = v0.length(), along = along, who = t, part = p.n}
 	# the heavier the weapon, the longer the world holds its breath when it lands
@@ -1268,6 +1270,20 @@ func _hit_body(f: F, tl: Wi.Tool, t: F, p, pt: Vector3, axis: Vector3, along: fl
 		w.max = minf(w.get("max", 1.0), .01 + e * .001)
 	if w.sharp == 0.0:
 		w.blunt = .6 if a.k in R.IRONS else 1.0
+	if scrap:
+		w.M = Scraps.behind(p)
+		var did := Scraps.hit(p, by, pt, n, m, v, w, w.has("edge") and not w.get("thin", false), axis if w.has("edge") else Vector3.ZERO)
+		if p.b:
+			sim.vpush(p.b, pt - p.b.p, (n * Wi.passes(m, p.m, v)).limit_length(p.m * 2.5))
+		noise(f, 11.0, .25, null, pt)
+		_punch(f, f, a.dir, weight)
+		if did.pierced:
+			f.bloody(.1 + did.depth)
+		if did.severed:
+			a.left *= .55
+		else:
+			f.halt(0.0)
+		return
 	var loc: Vector3 = p.b.to_l(pt)
 	var h := t.strike_at(p, pt, w, m, v, loc.z, (p.b.q * Vector3.RIGHT).dot(n) > .2)
 	h.edged = w.has("edge") and not w.get("thin", false) # a knife takes no limbs off
@@ -1405,6 +1421,10 @@ func _hit_thing(f: F, tl: Wi.Tool, l: M.Live, pt: Vector3, axis: Vector3) -> voi
 	var v := tl.at(pt)
 	var n := axis if a.dir.z > 0.0 or v.length() < .5 else v.normalized()
 	var e := energy(tl, pt, v)
+	if l.p.get("what", "") == "half":
+		a.done.append(l)
+		f.halt(.05)
+		return Scraps.chop(self, l, e, pt, n)
 	tl.push(pt, -v * (1.0 if _wooden(l) else 1.3) / tl.give(pt, n))
 	f.halt(.05 if a.k in ["axe", "sword", "knife", "spear"] and _wooden(l) else .1)
 	# an edge bites into wood and has to be torn out again
@@ -1521,9 +1541,16 @@ func _impacts() -> void:
 		for k in 2:
 			var x: S.Body = h.b if k == 0 else h.a
 			var y: S.Body = h.a if k == 0 else h.b
+			if x.part and x.part.loose and not x.held and not y.part:
+				Scraps.knocked(x.part, y, h.pt, h.n * (1.0 if k == 0 else -1.0), h.v, h.e)
+				continue
 			if x.part or x.pt.is_empty() or x.gone or x.held or x.shy > sim.time or y.shy > sim.time or (x.grp >= 0 and x.grp == y.grp):
 				continue
 			var li: M.Live = mach.live.get(int(x.pt.get("id", -1)))
+			if li and li.p.get("what", "") == "half":
+				if h.e > 40.0:
+					Scraps.chop(self, li, h.e, h.pt, h.n * (1.0 if k == 0 else -1.0))
+				continue
 			if li and _wooden(li):
 				_thump(li.p, .35 + sqrt(h.e) / 45.0, h.pt)
 			if li and _hurt_part(li, h.e, h.pt, h.n * (1.0 if k == 0 else -1.0), y.pt) == "broke" and not y.part and y.im > 0.0 and not y.gone:
@@ -1679,8 +1706,12 @@ func look_dir() -> Vector3:
 	return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 
 
+var aimed = null ## the body part in the middle of the screen
+
+
 ## what the middle of the screen points at
 func aim_point() -> Vector3:
+	aimed = null
 	var o := cam.global_position
 	var d := look_dir()
 	var best := 14.0
@@ -1693,13 +1724,15 @@ func aim_point() -> Vector3:
 			# what you carry is in front of your eyes, it is not what you aim at
 			if f.P[n].b and not (f.P[n].loose and not hold.is_empty()) and not f.P[n].b.held:
 				var t := S.ray(f.P[n].b, o, d, best, .03)
-				if t > skip:
-					best = minf(best, t)
+				if t > skip and t < best:
+					best = t
+					aimed = f.P[n]
 	for b in sim.bodies:
 		if not b.part and not b.held:
 			var t := S.ray(b, o, d, best)
-			if t > skip:
-				best = minf(best, t)
+			if t > skip and t < best:
+				best = t
+				aimed = null
 	if sim.hills:
 		var t := skip
 		while t < best:
@@ -1826,7 +1859,7 @@ func _kick_lands() -> void:
 			var s := S.ray(b, hip + Vector3(0, y, 0), f, 1.05, .1)
 			if s >= 0.0 and (best.is_empty() or s < best.s):
 				best = {s = s, b = b, u = f, y = y}
-	if best.is_empty():
+	if (best.is_empty() or best.has("o") and best.o.dead) and _kick_scrap(f) or best.is_empty():
 		return
 	var v: float = 5.0 * sqrt(me.str) * me.weak + maxf(0.0, me.root.v.dot(f))
 	var at: Vector3 = hip + Vector3(0, best.get("y", 0.0), 0) + (best.u as Vector3) * best.s
@@ -1856,6 +1889,23 @@ func _kick_lands() -> void:
 	o.tv += Vector3(0, 0, -6.0)
 	o.stun = maxf(o.stun, .75)
 	hud.tip("You kick him back. His guard is open")
+
+
+## nobody in the way who still feels it: a head or an arm in front of your foot flies off
+func _kick_scrap(f: Vector3) -> bool:
+	var foot := me.pos() + f * .75 + Vector3(0, .15, 0)
+	var best := {}
+	for p in Scraps.near(self, foot, .35):
+		var c := S.closest(p.b, foot)
+		if c.d < .35 and (best.is_empty() or c.d < best.d):
+			best = {d = c.d, p = p, at = c.at}
+	if best.is_empty():
+		return false
+	var v: float = 5.0 * sqrt(me.str) * me.weak + maxf(0.0, me.root.v.dot(f))
+	Scraps.hit(best.p, {k = "limb", name = "foot"}, best.at, f, FOOT, v, {R = .09, sharp = 0.0, hard = .35, blunt = 1.0, M = Scraps.behind(best.p), tough = best.p.who.tough})
+	if best.p.b:
+		sim.vpush(best.p.b, best.at - best.p.b.p, (f + Vector3(0, .4, 0)) * Wi.passes(LEG, best.p.m, v))
+	return true
 
 
 var struggle := 0.0 ## you twist in the troll's hand

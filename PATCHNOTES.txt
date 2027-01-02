@@ -428,3 +428,23 @@ CHANGED
 - A single blow breaks only one thing
 FIXED
 - Goblins had gaps at their elbows
+
+==============================================================================
+#33 - 2 January 2027 - Nothing stays whole
+==============================================================================
+NEW
+- The dead can be taken apart. Cut off their arms, legs and heads, crush what is
+  left, on men, goblins, trolls and skeletons
+- Parts that were torn off can be hit too. An arm comes apart at the elbow, and
+  what has no joint left is chopped in two. You see the bone, or the brain, in
+  the cut. Hit a half once more and only lumps are left
+- Heads on the ground burst. Hit what is left again and nothing remains
+- On the dead, blows with a mace or hammer add up until the part gives way
+- Falling stones and logs crush what lies under them
+- Kick a loose head or limb and it flies off
+- The troll's club and fists smash what lies in their way
+CHANGED
+- A swing at something on the ground lands where you look
+FIXED
+- Burst heads were hollow and you could see through them. Now there is a broken
+  edge of skull, with what is left of the brain inside

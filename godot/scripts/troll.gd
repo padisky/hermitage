@@ -348,8 +348,8 @@ static func bounds(t: Wi.Tool, c: Transform3D) -> void:
 ## who and what is near enough
 static func reach_of(g, a: Wi.Tool) -> Array:
 	var f = a.who
-	var l := [_others(g, f), [], []]
 	var far: float = a.length + 2.6
+	var l := [_others(g, f), [], [], g.Scraps.near(g, f.pos(), far) if f.act.has("W") else []]
 	for m in g.mach.live.values():
 		var b: S.Body = m.body
 		if b and not b.held and b.p.distance_to(f.pos()) < b.br + far + 1.0:
@@ -412,6 +412,23 @@ static func touch(g, a: Wi.Tool, near: Array) -> void:
 			var j := strike(g, f, t, best.p, at, v.normalized(), vn, m, q[4])
 			a.push(at if q[4] == "club" else h, -v.normalized() * j)
 			g.shake = maxf(g.shake, minf(.3, vn * .025) if t == g.me else .05)
+		# what was torn off somebody and lies under the blow
+		for p in near[3]:
+			if not swings or not p.b or a.rang.get(p, -9.0) > g.sim.time - .8:
+				continue
+			var k := S.ray(p.b, o, u, l, q[3])
+			if k < 0.0:
+				continue
+			var at: Vector3 = o + u * k
+			var v: Vector3 = _speed(a, q[4], at, h, elbow) - p.b.v
+			var d := v.normalized()
+			if v.length() < 2.4 or d.dot((p.b.p - at).normalized()) <= 0.0:
+				continue
+			a.rang[p] = g.sim.time
+			var mm: float = 1.0 / a.give(at, d) if q[4] == "club" else PAW_KG
+			g.Scraps.hit(p, {k = "limb", name = "troll's " + q[4]}, p.b.p - d * .1, d, mm, v.length(), {R = .16, sharp = 0.0, hard = .5, blunt = 1.0, M = g.Scraps.behind(p), tough = p.who.tough})
+			if p.b:
+				g.sim.vpush(p.b, Vector3.ZERO, (d * Wi.passes(mm, p.m, v.length())).limit_length(p.m * 9.0))
 		# walls and machines take the same blow, and stop it when they hold
 		for m in near[1]:
 			var b: S.Body = m.body
