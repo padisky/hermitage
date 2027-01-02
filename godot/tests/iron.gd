@@ -1,6 +1,6 @@
 extends SceneTree
 ## Iron gives way and stays bent, and the blades you can build cut.
-## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [wall] [bench] [whirl] [foes] [ram]
+## godot --headless --path . --script res://tests/iron.gd -- [load] [stone] [post] [tear] [blow] [hold] [sheet] [gear] [tools] [blade] [axe] [saw] [flesh] [rope] [wall] [bench] [whirl] [foes] [ram] [thick]
 ## -- make  writes the ready-made "Saw bench" and "Whirling blades" again
 ## Pictures, with a window: -- pics <folder> [names]
 
@@ -74,7 +74,7 @@ func _run() -> void:
 		await _pics(what[1], what.slice(2))
 		return quit()
 	create_timer(50.0).timeout.connect(func(): print("BAD  out of time"); quit(3))
-	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "wall", "bench", "whirl", "foes", "ram"]:
+	for w in what if what.size() else ["load", "stone", "post", "tear", "blow", "hold", "sheet", "gear", "tools", "blade", "axe", "saw", "flesh", "rope", "wall", "bench", "whirl", "foes", "ram", "thick"]:
 		call("_" + w)
 	print("ALL GOOD" if bad == 0 else "%d BAD" % bad)
 	quit(bad)
@@ -204,6 +204,35 @@ func _sheet() -> void:
 		if n == 1:
 			ok("a plate bulges first", live(1).cuts.size() == 1 and not live(1).p.has("gone"))
 	ok("and tears open in the end", live(1) != null and live(1).p.has("gone"), "after %d blows" % n)
+
+
+## a box of thick iron with a stone of 37 t on it, as in the owner's picture
+func thick_box(th: float) -> void:
+	g.stop()
+	g.mach.from_text('{"parts":[],"links":[]}')
+	for x in [-1.4, 1.4]:
+		for z in [-1.4, 1.4]:
+			bar(Vector3(x, 0, z), Vector3(x, 1.5, z), 20, {mat = "Iron", dig = true})
+	g.mach.add_part({k = "platform", mat = "Iron", th = th, a = [-1.7, 1.5 + th, -1.7], b = [1.7, 1.5 + th, 1.7]})
+	g.mach.add_part({k = "stone", size = 300, a = [0, 3.02 + th, 0]})
+	go()
+	ticks(240)
+
+
+## how thick it is counts: for what it carries, and for what a blow does to it
+func _thick() -> void:
+	var l := []
+	for th in [.06, .2, 1.0]:
+		thick_box(th)
+		l.append(crook(5))
+	ok("37 t bend a thin plate, a thick one stays straight", l[0] > .3 and l[1] < .03 and l[2] < .02, "%.2f, %.3f and %.3f m" % l)
+	start('{"id":1,"k":"wall","mat":"Iron","a":[-1.5,0,0],"b":[1.5,0,0],"h":2.0,"th":0.5,"dug":true}')
+	ticks(5)
+	for i in 6:
+		g._hurt_part(live(1), 6000.0, Vector3(.3, 1.2, .25), Vector3(0, 0, -1), {k = "log", mat = "Oak"})
+	var front := M.Iron._dent(live(1).cuts, Vector3(.3, .2, 0), 1, 0, 1.0, 1.0 - M.Iron.solid(.5)).length()
+	var back := M.Iron._dent(live(1).cuts, Vector3(.3, .2, 0), 1, 0, -1.0, 1.0 - M.Iron.solid(.5)).length()
+	ok("a thick wall is dented where it was hit, and not on the other side", front > .02 and back == 0.0 and not live(1).p.has("gone"), "%.2f and %.2f m" % [front, back])
 
 
 func _gear() -> void:
@@ -591,6 +620,19 @@ func _pics(to: String, names: Array) -> void:
 							g._hurt_part(live(1), 700.0, Vector3(x[0], x[1], .03), Vector3(0, 0, -1), {k = "log", mat = "Oak"})
 				ticks(60)
 				see(Vector3(.9, 1.7, 3.4), Vector3(0, 1.1, 0))
+			"thick", "thickback":
+				start('{"id":1,"k":"wall","mat":"Iron","a":[-1.8,0,0],"b":[1.8,0,0],"h":2.2,"th":0.5,"dug":true},{"id":2,"k":"beam","mat":"Iron","t":40,"a":[2.6,0,0],"b":[2.6,2.5,0],"dug":true}')
+				ticks(5)
+				for x in [[.9, 1.5, 2], [-1.1, 1.2, 9], [-.2, .7, 1]]:
+					for i in x[2]:
+						g._hurt_part(live(1), 9000.0, Vector3(x[0], x[1], .25), Vector3(0, 0, -1), {k = "log", mat = "Oak"})
+				for i in 4:
+					g._hurt_part(live(2), 9000.0, Vector3(2.6, 1.3, .2), Vector3(0, 0, -1), {k = "log", mat = "Oak"})
+				ticks(20)
+				see(Vector3(1.5, 2.1, 4.2) if n == "thick" else Vector3(1.5, 2.1, -4.2), Vector3(.3, 1.1, 0))
+			"box":
+				thick_box(.9)
+				see(Vector3(3.2, 2.4, 6.5), Vector3(0, 2.0, 0))
 			"gear":
 				start('{"id":1,"k":"wall","mat":"Oak","a":[-1.5,0,0],"b":[1.5,0,0],"h":2.0,"th":0.3,"dug":true},{"id":2,"k":"gear","mat":"Iron","teeth":24,"a":[-.6,1.3,0.25],"n":[0,0,1],"on":1},{"id":3,"k":"gear","mat":"Iron","teeth":24,"a":[0.6,1.3,0.25],"n":[0,0,1],"on":1}'.replace("-.6", "-0.6"))
 				ticks(5)

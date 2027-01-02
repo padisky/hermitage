@@ -453,7 +453,7 @@ static func mass_of(p: Dictionary) -> float:
 		if p.has("gone"):
 			var gr := grid(p)
 			t *= 1.0 - float(p.gone.size()) / (gr.nu * gr.nv)
-		return rho * t * (.3 if p.k == "stairs" else .45 if p.k == "platform" and p.mat != "Stone" else 1.0)
+		return rho * t * (.3 if p.k == "stairs" else .45 if p.k == "platform" and not p.mat in ["Stone", "Iron"] else 1.0)
 	var r := part_r(p)
 	if p.get("saw", false):
 		return rho * PI * r * r * Blades.PLATE
@@ -703,7 +703,7 @@ func _bend_of(p: Dictionary, b: S.Body, length: float, fix: int) -> void:
 		var w := 2.0 * (h.z if ax == 0 else h.x)
 		if p.has("gone"):
 			return _bend_cells(p, b, ax, th, s)
-		sim.track(b, ax, 2.0 * (h.x if ax == 0 else h.z), [[2 if ax == 0 else 0, w * th * th / 6.0], [1, th * w * w / 6.0]], s * (.12 if p.mat == "Stone" else .08))
+		sim.track(b, ax, 2.0 * (h.x if ax == 0 else h.z), [[2 if ax == 0 else 0, w * th * th / 6.0], [1, th * w * w / 6.0]], s * _board(p))
 	elif p.k == "log":
 		var c: float = PI * pow(p.t / 100.0, 3) / 32.0
 		sim.track(b, 0, length, [[1, c], [2, c]], s * .75, fix)
@@ -713,9 +713,14 @@ func _bend_of(p: Dictionary, b: S.Body, length: float, fix: int) -> void:
 		sim.track(b, 0, length, [[2, w * t * t / 6.0], [1, t * w * w / 6.0]], s * .75, fix)
 
 
+## a platform is boards or sheets on a frame, not one solid piece. Only iron that is thick enough is
+static func _board(p: Dictionary) -> float:
+	return .12 if p.mat == "Stone" else lerpf(.08, .75, Iron.solid(thick(p))) if p.mat == "Iron" else .08
+
+
 ## the stress at which it snaps
 static func strong(p: Dictionary) -> float:
-	return R.MATS[p.mat].bend * ((.12 if p.mat == "Stone" else .08) if p.k == "platform" else .75)
+	return R.MATS[p.mat].bend * (_board(p) if p.k == "platform" else .75)
 
 
 static func box_inertia(m: float, h: Vector3) -> Vector3:
@@ -1503,8 +1508,7 @@ static func need_j(p: Dictionary) -> float:
 			var a: float = p.t / 100.0
 			var b: float = (p.t * .79 if p.k == "log" else p.get("t2", p.t)) / 100.0
 			return 1e5 * a * b * sqrt(minf(a, b) / .1) * f
-		"platform": return 3e4 * thick(p) * f
-		"wall": return 4e4 * thick(p) * f
+		"platform", "wall": return (3e4 if p.k == "platform" else 4e4) * thick(p) * f * (maxf(1.0, thick(p) / .08) if Iron.is_(p) else 1.0)
 		"stairs": return 5200.0 * f
 		"gear": return 1700.0 * gear_r(p) / .336 * f * (gear_w(p) / .1 if is_wheel(p) else 1.0)
 		"winch": return 4200.0
@@ -1983,7 +1987,7 @@ func _bend_cells(p: Dictionary, b: S.Body, ax: int, th: float, s: float) -> void
 	if far < .35:
 		return
 	var w: float = rows.values().min() * 2.0 * cell_half(gr)[gr.u if ax == gr.v else gr.v]
-	sim.track(b, ax, far * 2.0, [[2 if ax == 0 else 0, w * th * th / 6.0], [1, th * w * w / 6.0]], s * (.12 if p.mat == "Stone" else .08))
+	sim.track(b, ax, far * 2.0, [[2 if ax == 0 else 0, w * th * th / 6.0], [1, th * w * w / 6.0]], s * _board(p))
 
 
 ## Broken cells fly as planks of all lengths and widths, or as stones
@@ -2105,15 +2109,20 @@ func _notch(l: Live, f: float, dam: float, pt: Vector3, dir: Vector3, by: Dictio
 func _dent(l: Live, f: float, x: Vector3, n: Vector3, deep: float) -> void:
 	var sheet := flat(l.p)
 	var add := .3 * pow(minf(f, 1.0), .6) if sheet else deep * .22 * pow(minf(f, 1.0), .5)
+	var most := .4 if sheet else deep * .3
+	if sheet: # a thick plate does not bulge, it is only dented
+		var k := Iron.solid(deep)
+		add *= lerpf(1.0, .35, k)
+		most = lerpf(most, minf(deep * .3, .12), k)
 	for c in l.cuts:
 		if c.n.dot(n) > .7 and c.p.distance_to(x) < (.25 if sheet else .1):
-			c.d = minf(c.d + add, .4 if sheet else deep * .3)
+			c.d = minf(c.d + add, most)
 			c.w = c.w if sheet else .04 + c.d * 1.2
 			l.stale = true
 			return
 	if l.cuts.size() >= 16:
 		l.cuts.remove_at(randi() % 7)
-	l.cuts.append({p = x, n = n, d = add, w = .04 + add * 1.2, c = 0.0, r = .2 if sheet else .1, dent = true, sd = randf() * 99.0})
+	l.cuts.append({p = x, n = n, d = minf(add, most), w = .04 + add * 1.2, c = 0.0, r = .2 if sheet else .1, dent = true, sd = randf() * 99.0})
 	l.stale = true
 
 

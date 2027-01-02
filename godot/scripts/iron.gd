@@ -13,7 +13,8 @@ const SOFT := .7 ## iron starts to give way at this share of what `bend` in rule
 const HARD := .8 ## so much stronger a place becomes for the first radian it was bent
 const TEAR := 2.7 ## rad: bent so far, all to and fro added up, it tears
 const SPRING := .002 ## how far its outermost fibres stretch before that
-const SLIP := 3e-7 ## m for every N that pulls at it
+const SLIP := 3e-7 ## m for every N that pulls at it, for a beam of 10 cm. What is thicker gives less, by as much as it is thicker
+const SOLID := [.07, .25] ## m: a plate as thin as the first is sheets on a frame, one as thick as the second is one solid block
 const PUSH := 2.5
 const HOLD := 50.0 ## the solver itself never snaps it
 const MOST := 120 ## so many parts of iron can bend at once
@@ -25,6 +26,11 @@ static func is_(p: Dictionary) -> bool:
 
 static func can(p: Dictionary) -> bool:
 	return is_(p) and p.k in ["beam", "log", "platform"] and not p.has("gone") and not p.get("camp", false) and M.Flex.length_of(p) >= .7
+
+
+## 0: a thin plate. A blow on the one side is a bulge on the other. 1: so thick that it only gets a dent where it was hit
+static func solid(th: float) -> float:
+	return smoothstep(SOLID[0], SOLID[1], th)
 
 
 ## in how many pieces it bends
@@ -40,12 +46,14 @@ static func tie(m: M, a: S.Body, b: S.Body, sig: float) -> void:
 	var ln := ((a.bl if a.im > 0.0 else 0.0) + (b.bl if b.im > 0.0 else 0.0)) * .5
 	var y := Vector3.ONE * sig * minf(a.bcap_s[0], a.bcap_s[1]) * 1.2
 	j.grain = 1.0
+	var size: Vector3 = a.bh[0] * 2.0 if a.bo.size() > 0 else Vector3.ONE * a.cr[0] * 1.77
+	var area := size[(a.bx + 1) % 3] * size[(a.bx + 2) % 3]
 	for k in 2:
 		y[a.bcap_i[k]] = sig * a.bcap_s[k]
 		var h: Vector3 = a.bh[0] if a.bo.size() > 0 else Vector3.ONE * a.cr[0]
 		j.grain = minf(j.grain, ln * SPRING / maxf(.005, h[3 - a.bx - a.bcap_i[k]]) / y[a.bcap_i[k]])
 	j.bend = j.grain
-	j.give = SLIP
+	j.give = SLIP * minf(1.0, .01 / area)
 	j.yield_ = y
 	j.hard = HARD
 
@@ -152,22 +160,25 @@ static func kinked(l: M.Live) -> void:
 
 # ---------------------------------------------------------------- how it looks
 
-static func _dent(cuts: Array, x: Vector3, v: int, u: int) -> Vector3:
+## how far this spot is pushed in. side: on which face it is, thru: how much of a dent shows as a bulge on the other one
+static func _dent(cuts: Array, x: Vector3, v: int, u: int, side := 0.0, thru := 1.0) -> Vector3:
 	var o := Vector3.ZERO
 	for c in cuts:
 		var d: float = Vector2(x[u] - c.p[u], x[v] - c.p[v]).length() / (c.r + c.d * 1.4)
 		if d < 1.0:
-			o -= c.n * c.d * pow(1.0 - d * d, 2)
+			o -= c.n * c.d * pow(1.0 - d * d, 2) * (thru if c.n[3 - u - v] * side < 0.0 else 1.0)
 	return o
 
 
-## Walls and platforms of iron: plates with riveted seams. They bulge where they were hit, and tear open where pieces are gone
+## Walls and platforms of iron: plates with riveted seams. They bulge where they were hit, and tear open where pieces are gone.
+## Thick ones only get a dent on the side that was hit
 static func sheet(g: Node3D, p: Dictionary, cuts: Array) -> void:
 	var gr := M.grid(p)
 	var h: Vector3 = gr.h
 	var u: int = gr.u
 	var v: int = gr.v
 	var w := 3 - u - v
+	var thru := 1.0 - solid(h[w] * 2.0)
 	var off := M.v(p.get("off", [0, 0, 0]))
 	var gone: Dictionary = p.get("gone", {})
 	var c: int = R.MATS.Iron.c
@@ -181,7 +192,7 @@ static func sheet(g: Node3D, p: Dictionary, cuts: Array) -> void:
 		var x := Vector3.ZERO
 		x[u] = h[u] * (2.0 * i / nu - 1.0)
 		x[v] = h[v] * (2.0 * j / nv - 1.0)
-		var d := _dent(cuts, x + off, v, u)
+		var d := _dent(cuts, x + off, v, u, side, thru)
 		if not gone.is_empty():
 			var n := 0
 			for k in 4:
@@ -242,11 +253,16 @@ static func sheet(g: Node3D, p: Dictionary, cuts: Array) -> void:
 			var size := Vector3.ONE * .09
 			size[along] = h[along] * 2.0 / n + .004
 			size[w] = h[w] * 2.0 + .016
-			var o := x + _dent(cuts, x + off, v, u) + off
-			Mo.add(g, Mo.box(size.x, size.y, size.z), dark, o)
+			if thru == 1.0:
+				Mo.add(g, Mo.box(size.x, size.y, size.z), dark, x + _dent(cuts, x + off, v, u) + off)
 			for side in [-1.0, 1.0]:
 				var r := Vector3.ZERO
-				r[w] = side * (h[w] + .01)
+				r[w] = side * h[w]
+				var o := x + r + off + _dent(cuts, x + off, v, u, side, thru)
+				if thru < 1.0: # each face has its own bands, or a dent would show on both
+					size[w] = .016
+					Mo.add(g, Mo.box(size.x, size.y, size.z), dark, o)
+				r[w] = side * .01
 				Mo.add(g, Mo.ball(.017, 6), head, o + r)
 
 
