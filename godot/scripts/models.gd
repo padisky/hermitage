@@ -193,30 +193,38 @@ static func _unpack(webp: PackedByteArray) -> ImageTexture:
 
 const HEADS := ["gaunt", "broken", "old", "fat", "scarred", "young"]
 static var _men: Resource = null
-static var _men_tex := []
+static var _men_tex := {}
 
 
-static func has_man(part_: String) -> bool:
+static func has_man(part_: String, build := "") -> bool:
 	man("chest")
-	return _men.has_meta(part_)
+	return _men.has_meta(part_ if build == "" else build + "_" + part_)
 
 
-## a piece of a man, cut out of the models by tools/cut_men.py
-static func man(part_: String) -> ArrayMesh:
+## a piece of a man, cut out of the models by tools/cut_men.py. build: which body, see builds.gd
+static func man(part_: String, build := "") -> ArrayMesh:
 	if not _men:
 		_men = load("res://models/men.res")
-		_men_tex = [_unpack(_men.get_meta("skin")), _unpack(_men.get_meta("skin1"))]
-	return _men.get_meta(part_)
+		_men_tex = {"" = _unpack(_men.get_meta("skin")), head = _unpack(_men.get_meta("skin1"))}
+		for b in ["fat", "muscular", "skinny"]:
+			_men_tex[b] = _unpack(_men.get_meta("skin_" + b))
+	return _men.get_meta(part_ if build == "" else build + "_" + part_)
+
+
+## how this body differs from the first one, measured by tools/build_model.gd
+static func measures(build: String) -> Dictionary:
+	man("chest")
+	return _men.get_meta("build_" + build)
 
 
 ## the painted skin or linen of this piece, dyed so that it has this colour on the whole
-static func man_skin(part_: String, c: Color) -> StandardMaterial3D:
-	var k := "man %s %s" % ["bare" if part_.ends_with("bare") else "linen", c.to_html()]
+static func man_skin(part_: String, c: Color, build := "") -> StandardMaterial3D:
+	var k := "man %s %s %s" % [build, "bare" if part_.ends_with("bare") else "linen", c.to_html()]
 	if not _mats.has(k):
-		var was: Color = man("forearm_R_bare" if part_.ends_with("bare") else "chest").get_meta("tone")
+		var was: Color = man("forearm_R_bare" if part_.ends_with("bare") else "chest", build).get_meta("tone")
 		var to := c.srgb_to_linear()
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = _men_tex[0]
+		m.albedo_texture = _men_tex[build]
 		m.albedo_color = Color(to.r / was.r, to.g / was.g, to.b / was.b).linear_to_srgb()
 		m.roughness = .75 if part_.ends_with("bare") else .95
 		m.set_meta("dry", m.roughness)
@@ -276,7 +284,7 @@ void fragment() {
 	var m := ShaderMaterial.new()
 	m.shader = _noise["man face"]
 	var k := man("head_" + head)
-	m.set_shader_parameter("skin", _men_tex[1])
+	m.set_shader_parameter("skin", _men_tex.head)
 	m.set_shader_parameter("light", light)
 	var t: Color = k.get_meta("tone")
 	m.set_shader_parameter("tone", Vector3(t.r, t.g, t.b))
@@ -1872,8 +1880,9 @@ static func loft(k: Array, n := 16, rows := 0, size := Vector3.ONE, face := fals
 
 
 ## the outline of this very part: the left side is the right one mirrored
-static func shape(part_: String) -> Array:
-	var k: Array = SHAPE[R.base(part_)]
+static func shape(part_: String, build := "") -> Array:
+	var n := R.base(part_)
+	var k: Array = SHAPE[n] if build == "" or n == "head" else measures(build).shape[n]
 	return k.map(func(r): return [r[0], r[1], r[2], r[3], -r[4]] if r.size() > 4 else r) if part_.ends_with("_L") else k
 
 
@@ -1945,10 +1954,10 @@ static func both(m: StandardMaterial3D, rough := 0.0) -> StandardMaterial3D:
 
 
 ## the armour of one slot on one body part: shells grown from the body itself, so they fit
-static func armour(slot: String, kind: String, part_: String) -> Node3D:
+static func armour(slot: String, kind: String, part_: String, build := "") -> Node3D:
 	var g := Node3D.new()
 	var n := R.base(part_)
-	var k := shape(part_)
+	var k := shape(part_, build)
 	# what hangs over the hips does not follow the belly where it narrows between the legs
 	var at := func(y: float, q: float) -> Array:
 		var l := maxf(y, -.1) if n == "belly" else y

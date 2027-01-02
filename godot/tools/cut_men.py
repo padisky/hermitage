@@ -1,93 +1,122 @@
-# Cuts the man out of BodyTexture.fbx into the eleven parts of a body, takes the six heads of HeadTextures.fbx apart,
-# and grows hair and beards on them. Writes it all down for build_men.gd.
-# blender -b --factory-startup -Y -P cut_men.py -- BodyTexture.fbx HeadTextures.fbx out.json
+# Cuts the four bodies of the men (BodyTexture.fbx, and the fat, the muscular and the skinny one) into eleven parts each,
+# takes the six heads of HeadTextures.fbx apart, and grows hair and beards on them. Writes it all down for build_model.gd.
+# blender -b --factory-startup -Y -P cut_men.py -- <folder of the .fbx files> out.json
 import bpy, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cutter import *
 
-body_, heads_, out = sys.argv[sys.argv.index('--') + 1:][:3]
+folder, out = sys.argv[sys.argv.index('--') + 1:][:2]
 P = {}
 
-# ------------------------------------------------------------ the body. The joints are where MAN in fighter.gd has them
-sheet = load(body_)
-im = [i for i in bpy.data.images if i.size[0] == 2048][0]
-px = im.pixels[:]
-body = take(sheet, (-1, 1, -1, 1), 1.863, 0.0, 0.0, 0)
-for v in body.verts: # the middle of his back to where the game has it
-    v.co.x += .02
-holding(body, Vector((.1, 1.2, 0)))
+# ------------------------------------------------------------ the bodies
+# on: how far forward, so that all necks are in the same place. arm: where the arm comes off, at the armpit. leg: a point of the
+# cut at the hip. neck: how high the collar is. Then the joints of the right side: shoulder, elbow, fist, hip, knee, ankle
+BODIES = {
+    '': dict(file='BodyTexture', on=.02, arm=.19, leg=.105, hip=.9, neck=1.615, j=[(-.03, 1.48, .236), (-.055, 1.228, .338), (.05, .948, .485), (.02, .92, .105), (-.015, .5, .14), (-.055, .045, .19)]),
+    'fat_': dict(file='FatBodyTexture', on=.055, arm=.238, leg=.14, hip=.912, neck=1.615, j=[(-.034, 1.48, .288), (-.033, 1.256, .354), (.119, .952, .49), (.044, .92, .145), (.006, .506, .18), (-.03, .045, .221)]),
+    'muscular_': dict(file='MuscularBodyTexture', on=.006, arm=.222, leg=.12, hip=.931, neck=1.615, j=[(-.038, 1.48, .283), (-.068, 1.252, .331), (.072, .945, .47), (.014, .92, .121), (.002, .535, .152), (-.043, .045, .198)]),
+    'skinny_': dict(file='SkinnyBodyTexture', on=.01, arm=.15, leg=.085, hip=.935, neck=1.615, j=[(-.041, 1.48, .185), (-.06, 1.263, .24), (.037, .952, .363), (0, .92, .083), (-.046, .505, .117), (-.07, .045, .162)]),
+}
 BELLY, CHEST = Vector((0, 1.03, 0)), Vector((0, 1.35, 0))
 I = Matrix.Identity(4)
 
 
-def bare(f, uv):
-    """skin is red, the linen he wears is grey"""
-    u = sum((l[uv].uv for l in f.loops), Vector((0, 0))) / len(f.loops)
-    i = (min(2047, int(u.y * 2048)) * 2048 + min(2047, int(u.x * 2048))) * 4
-    return px[i] - px[i + 2] > .28 * px[i]
+def size(bm):
+    """cubic metres, for the weight"""
+    return sum(f.verts[0].co.dot(a.co.cross(b.co)) for f in bm.faces for a, b in zip(f.verts[1:], f.verts[2:])) / 6
 
 
-def put(name, bm, M):
-    """cloth and skin apart, so that each can have its own colour"""
-    for end, want in (('', False), ('_bare', True)):
-        b = bm.copy()
-        uv = b.loops.layers.uv.active
-        bmesh.ops.delete(b, geom=[f for f in b.faces if bare(f, uv) != want], context='FACES')
-        bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
-        if len(b.faces) > 6:
-            print(name + end, end=' ')
-            P[name + end] = part(b, M)
+def keep(bm, ok):
+    """shirt, trousers, hands and feet can be pieces of their own. Only those stay that ok() wants: it gets all corners of one"""
+    for c in islands(bm):
+        if not ok([v.co for v in c]):
+            bmesh.ops.delete(bm, geom=c, context='VERTS')
 
 
-ARM = [(Vector((0, 1.40, .19 * s)), Vector((0, .1, s)).normalized()) for s in (1, -1)]
-torso = body
-for at, n in ARM:
-    torso = slit(torso, at, n, 1.25)
-    holding(torso, Vector((.1, 1.2, 0)))
-    shut(torso, at, n, .03)
-cut(torso, Vector((0, 1.615, 0)), Vector((0, 1, 0)), .02)
-chest = torso.copy()
-cut(chest, Vector((0, 1.15, 0)), Vector((0, -1, 0)), .03)
-put('chest', chest, Matrix.Translation(-CHEST))
-belly = torso.copy()
-cut(belly, Vector((0, 1.15, 0)), Vector((0, 1, 0)), .03)
-for s in (1, -1):
-    cut(belly, Vector((0, .9, .105 * s)), Vector((0, -.86, .5 * s)).normalized(), .05)
-put('belly', belly, Matrix.Translation(-BELLY))
+def cut_body(pre, file, on, arm, leg, hip, neck, j):
+    """the joints are where MAN in fighter.gd has them"""
+    for i in list(bpy.data.images): # or the skin of the last one is taken for that of this one
+        bpy.data.images.remove(i)
+    sheet = load(os.path.join(folder, file + '.fbx'))
+    im = [i for i in bpy.data.images if i.size[0] == 2048][0]
+    px = im.pixels[:]
+    body = take(sheet, (-1, 1, -1, 1), 1.863, 0.0, 0.0, 0)
+    for v in body.verts: # the middle of his back to where the game has it
+        v.co.x += on
+    keep(body, lambda l: len(l) > 9)
 
-for s, side in ((1, 'R'), (-1, 'L')):
-    S, E, F = Vector((-.03, 1.48, .236 * s)), Vector((-.055, 1.228, .338 * s)), Vector((.05, .948, .485 * s))
-    at, n = ARM[0 if s > 0 else 1]
-    a = slit(body, at, n, 1.25)
-    holding(a, F)
-    shut(a, at, -n, .03)
-    mid = ((E - S).normalized() + (F - E).normalized()).normalized()
-    u = a.copy()
-    cut(u, E, mid, .045)
-    put('upperarm_' + side, u, shoulder(u, S, E, .14, .3, 1.0))
-    cut(a, E, -mid, .045)
-    put('forearm_' + side, a, bone(a, E, F, .17, .34))
+    def bare(f, uv):
+        """skin is red, the linen he wears is grey"""
+        u = sum((l[uv].uv for l in f.loops), Vector((0, 0))) / len(f.loops)
+        i = (min(2047, int(u.y * 2048)) * 2048 + min(2047, int(u.x * 2048))) * 4
+        return px[i] - px[i + 2] > .28 * px[i]
 
-    H, K, A = Vector((.02, .92, .105 * s)), Vector((-.015, .5, .14 * s)), Vector((-.055, .045, .19 * s))
-    l = body.copy()
-    cut(l, Vector((0, .9, .105 * s)), Vector((0, .86, -.5 * s)).normalized())
-    cut(l, Vector((0, 0, .004 * s)), Vector((0, 0, -s)))
-    holding(l, K)
-    shut(l, Vector((0, .9, .105 * s)), Vector((0, .86, -.5 * s)).normalized(), .05)
-    th = l.copy()
-    kn = ((K - H).normalized() + (A - K).normalized()).normalized()
-    cut(th, K, kn, .05)
-    put('thigh_' + side, th, bone(th, H, K, .21, .44))
-    cut(l, K, -kn, .05)
-    f = l.copy()
-    low = A + Vector((0, .05, 0))
-    cut(l, low, Vector((0, -1, 0)), .03)
-    put('shin_' + side, l, bone(l, K, A, .23, .433))
-    cut(f, low, Vector((0, 1, 0)), .03)
-    put('foot_' + side, f, Matrix.Translation(-A))
+    def put(name, bm, M):
+        """cloth and skin apart, so that each can have its own colour"""
+        vol = abs(size(bm))
+        for end, want in (('', False), ('_bare', True)):
+            b = bm.copy()
+            uv = b.loops.layers.uv.active
+            bmesh.ops.delete(b, geom=[f for f in b.faces if bare(f, uv) != want], context='FACES')
+            bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+            if len(b.faces) > 6:
+                print(pre + name + end, end=' ')
+                P[pre + name + end] = part(b, M)
+                P[pre + name + end]['size'] = vol
+
+    ARM = [(Vector((0, 1.40, arm * s)), Vector((0, .1, s)).normalized()) for s in (1, -1)]
+    torso = body
+    is_arm = lambda l, s: sum(q.z * s for q in l) / len(l) > arm and sum(q.y for q in l) / len(l) > .8
+    for at, n in ARM:
+        torso = slit(torso, at, n, 1.25)
+        keep(torso, lambda l: not is_arm(l, n.z))
+        shut(torso, at, n, .03)
+    cut(torso, Vector((0, neck, 0)), Vector((0, 1, 0)), .02)
+    chest = torso.copy()
+    cut(chest, Vector((0, 1.15, 0)), Vector((0, -1, 0)), .03)
+    put('chest', chest, Matrix.Translation(-CHEST))
+    belly = torso.copy()
+    cut(belly, Vector((0, 1.15, 0)), Vector((0, 1, 0)), .03)
+    for s in (1, -1):
+        cut(belly, Vector((0, hip, leg * s)), Vector((0, -.86, .5 * s)).normalized(), .05)
+    put('belly', belly, Matrix.Translation(-BELLY))
+
+    for s, side in ((1, 'R'), (-1, 'L')):
+        S, E, F, H, K, A = [Vector((x, y, z * s)) for x, y, z in j]
+        at, n = ARM[0 if s > 0 else 1]
+        a = slit(body, at, n, 1.25)
+        keep(a, lambda l: is_arm(l, s))
+        shut(a, at, -n, .03)
+        mid = ((E - S).normalized() + (F - E).normalized()).normalized()
+        u = a.copy()
+        cut(u, E, mid, .045)
+        put('upperarm_' + side, u, shoulder(u, S, E, .14, .3, 1.0))
+        cut(a, E, -mid, .045)
+        put('forearm_' + side, a, bone(a, E, F, .17, .34))
+
+        l = body.copy()
+        cut(l, Vector((0, hip, leg * s)), Vector((0, .86, -.5 * s)).normalized())
+        cut(l, Vector((0, 0, .004 * s)), Vector((0, 0, -s)))
+        keep(l, lambda l: min(q.y for q in l) < .6)
+        shut(l, Vector((0, hip, leg * s)), Vector((0, .86, -.5 * s)).normalized(), .05)
+        th = l.copy()
+        kn = ((K - H).normalized() + (A - K).normalized()).normalized()
+        cut(th, K, kn, .05)
+        put('thigh_' + side, th, bone(th, H, K, .21, .44))
+        cut(l, K, -kn, .05)
+        f = l.copy()
+        low = A + Vector((0, .05, 0))
+        cut(l, low, Vector((0, -1, 0)), .03)
+        put('shin_' + side, l, bone(l, K, A, .23, .433))
+        cut(f, low, Vector((0, 1, 0)), .03)
+        put('foot_' + side, f, Matrix.Translation(-A))
+
+
+for pre in BODIES:
+    cut_body(pre, **BODIES[pre])
 
 # ------------------------------------------------------------ the heads
-sheet = load(heads_)
+sheet = load(os.path.join(folder, 'HeadTextures.fbx'))
 K_ = 1.08
 # name, where on the sheet: left, right, low, high; height of the eyes on the sheet, how far apart they are, height of the mouth
 HEADS = [('gaunt', -.5, -.25, 0, 1, 195, .037, 303), ('broken', -.15, .15, 0, 1, 197, .041, 299), ('old', .25, .6, 0, 1, 197, .038, 301),
